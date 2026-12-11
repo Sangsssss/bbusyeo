@@ -842,6 +842,7 @@ function vCbt() {
 /* ───────── 화면: 설정 ───────── */
 function vSettings() {
   view.innerHTML = `<header class="top"><div><h1>설정</h1><div class="dim">시험 날짜를 바꾸면 하루 분량이 자동으로 다시 계산됩니다.</div></div></header>
+    <section class="card"><h2>화면</h2><div class="seg" role="group" aria-label="화면 모드">${[['system', '기기 설정 따르기'], ['light', '밝게'], ['dark', '어둡게']].map(([k, t]) => `<button type="button" class="${getTheme() === k ? 'on' : ''}" data-act="theme" data-t="${k}" aria-pressed="${getTheme() === k}">${t}</button>`).join('')}</div><p class="dim" style="margin:10px 0 0">이 기기에만 적용됩니다. 메뉴 옆 해·달 버튼으로도 바로 바꿀 수 있습니다.</p></section>
     <section class="card"><h2>시험 날짜</h2><p class="dim">CBT 시험은 접수할 때 고른 날짜로 바꿔 주세요. SQLD는 일정이 공고되면 수정하세요.</p>
       <div class="dates">${ST.exams.map((ex) => `<div class="drow"><div class="drow-h">${examChip(ex)}<span class="dim">${esc(ex.dateNote || '')}</span></div><div class="drow-f"><label>공부 시작일<input type="date" data-set="start" data-ex="${ex.id}" value="${examStart(ex)}"></label><label>시험일<input type="date" data-set="date" data-ex="${ex.id}" value="${examDate(ex)}"></label></div></div>`).join('')}</div></section>
     <section class="card"><h2>복습</h2><label class="inline">하루 복습 최대 문제 수 <select id="s-limit">${[20, 30, 40, 60, 100].map((v) => `<option ${v === (state.settings.reviewLimit || 40) ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -908,6 +909,7 @@ const acts = {
     toast('이 기기의 연결을 해제했습니다. 기록은 이 기기와 GitHub에 그대로 남아 있습니다.'); render();
   },
   async 'gist-sync'() { DB.stale = true; await flushDb(); toast(syncNote || '동기화했습니다.'); },
+  theme(b) { setTheme(b.dataset.t); render(); },
   'cbt-del'(b) { state.cbt = state.cbt.filter((r) => String(r.id) !== b.dataset.id); save(); render(); },
   async export() {
     const body = JSON.stringify(state);
@@ -930,6 +932,24 @@ function route() {
   const m = location.hash.slice(1).match(/^(today|concepts|concept|quiz|result|problems|wrong|mock|cbt|stats|prefs)(?:-(.+))?$/);
   return m ? [m[1], m[2]] : ['today'];
 }
+/* ───────── 화면 모드 (기기 설정 / 밝게 / 어둡게) — 기기마다 따로 기억 ───────── */
+const THEME = 'bb-theme';
+const viewerTheme = document.documentElement.getAttribute('data-theme'); // claude.ai 뷰어가 정해 준 값
+const getTheme = () => { try { const t = localStorage.getItem(THEME); return t === 'light' || t === 'dark' ? t : 'system'; } catch (e) { return 'system'; } };
+const isDark = () => { const t = document.documentElement.getAttribute('data-theme'); return t === 'dark' || (t !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); };
+const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/></svg>';
+function applyTheme() {
+  const t = getTheme(), root = document.documentElement;
+  if (t === 'system') { if (viewerTheme) root.setAttribute('data-theme', viewerTheme); else root.removeAttribute('data-theme'); }
+  else root.setAttribute('data-theme', t);
+  const dark = isDark();
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute('content', dark ? '#12151b' : '#2f5fd0');
+  const b = $('#theme-btn');
+  if (b) { b.innerHTML = dark ? SUN : MOON; b.title = dark ? '밝은 화면으로' : '어두운 화면으로'; b.setAttribute('aria-label', b.title); }
+}
+function setTheme(t) { try { if (t === 'system') localStorage.removeItem(THEME); else localStorage.setItem(THEME, t); } catch (e) { /* 저장 못 해도 지금 화면에는 적용 */ } applyTheme(); }
 const syncText = () => syncNote || (mode === 'server' ? '기록: 파일에 저장 중' : mode === 'db' ? (DB.kind === 'gist' ? '기록: GitHub에 저장 (폰·PC 동기화)' : '기록: 계정에 저장 (폰·PC 동기화)') : '기록: 이 기기에만 저장');
 const syncBad = () => mode === 'local' || !!syncNote;
 function nav() {
@@ -964,6 +984,9 @@ function loadScripts(files, done) {
   };
   next();
 }
+applyTheme();
+$('#theme-btn') && $('#theme-btn').addEventListener('click', () => { setTheme(isDark() ? 'light' : 'dark'); if (route()[0] === 'prefs') render(); });
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme); } catch (e) { /* 옛 브라우저 */ }
 view.innerHTML = '<div class="empty">불러오는 중...</div>';
 if ('serviceWorker' in navigator && !inArtifact() && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js').catch(() => { /* 설치형 기능 없이도 동작 */ });
