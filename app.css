@@ -280,3 +280,10 @@ textarea.modal-in { resize: vertical; }
 .sync-line.top.bad { color: var(--bad); }
 .small-ol { font-size: 14px; color: var(--sub); padding-left: 20px; margin: 0 0 12px; }
 .small-ol li { margin-bottom: 4px; }
+
+/* 설정: 시험 날짜 (폰에서도 한눈에) */
+.drow { border-top: 1px solid var(--line); padding: 12px 0; }
+.drow-h { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.drow-f { display: flex; gap: 12px; flex-wrap: wrap; }
+.drow-f label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--sub); }
+#g-token { min-width: 0; }

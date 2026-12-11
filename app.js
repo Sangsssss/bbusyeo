@@ -843,7 +843,7 @@ function vCbt() {
 function vSettings() {
   view.innerHTML = `<header class="top"><div><h1>설정</h1><div class="dim">시험 날짜를 바꾸면 하루 분량이 자동으로 다시 계산됩니다.</div></div></header>
     <section class="card"><h2>시험 날짜</h2><p class="dim">CBT 시험은 접수할 때 고른 날짜로 바꿔 주세요. SQLD는 일정이 공고되면 수정하세요.</p>
-      <div class="tw"><table><thead><tr><th>시험</th><th>공부 시작일</th><th>시험일</th><th>참고</th></tr></thead><tbody>${ST.exams.map((ex) => `<tr><td>${examChip(ex)}</td><td><input type="date" data-set="start" data-ex="${ex.id}" value="${examStart(ex)}"></td><td><input type="date" data-set="date" data-ex="${ex.id}" value="${examDate(ex)}"></td><td class="dim">${esc(ex.dateNote || '')}</td></tr>`).join('')}</tbody></table></div></section>
+      <div class="dates">${ST.exams.map((ex) => `<div class="drow"><div class="drow-h">${examChip(ex)}<span class="dim">${esc(ex.dateNote || '')}</span></div><div class="drow-f"><label>공부 시작일<input type="date" data-set="start" data-ex="${ex.id}" value="${examStart(ex)}"></label><label>시험일<input type="date" data-set="date" data-ex="${ex.id}" value="${examDate(ex)}"></label></div></div>`).join('')}</div></section>
     <section class="card"><h2>복습</h2><label class="inline">하루 복습 최대 문제 수 <select id="s-limit">${[20, 30, 40, 60, 100].map((v) => `<option ${v === (state.settings.reviewLimit || 40) ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <p class="dim">틀린 문제는 1일 뒤, 맞힌 문제는 3일 → 7일 → 14일 → 30일 간격으로 다시 나옵니다. 시험 전날까지는 한 번씩 꼭 돌아오도록 간격이 줄어듭니다.</p></section>
     ${!inArtifact() && mode !== 'server' ? `<section class="card"><h2>폰·PC 동기화 (GitHub)</h2>${mode === 'db' && DB.kind === 'gist'
