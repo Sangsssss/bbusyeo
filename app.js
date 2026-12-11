@@ -517,6 +517,9 @@ function examTabs(cur, route) {
 }
 const defaultExam = () => (ST.exams.find((ex) => plan(ex).status === 'active' && ex.readyIds.length) || ST.exams.find((ex) => ex.readyIds.length) || ST.exams[0] || {}).id;
 const empty = (msg) => `<div class="empty">${msg}</div>`;
+// 빨간 펜 채점 표시 (손으로 그린 듯한 선, 채점할 때 그려지는 모습)
+const PEN_O = '<svg class="pen" viewBox="0 0 44 44" aria-hidden="true"><path pathLength="1" d="M24 5c10 0 16 7 15 16s-8 17-18 17S5 31 6 21 14 5 27 6"/></svg>';
+const PEN_X = '<svg class="pen" viewBox="0 0 44 44" aria-hidden="true"><path pathLength="1" d="M9 36L35 7"/></svg>';
 function qCard(q, n, opt = {}) {
   // opt.item 이 있으면 채점 결과 표시, 없으면 입력 화면
   const it = opt.item, c = CON[q.conceptId];
@@ -527,7 +530,7 @@ function qCard(q, n, opt = {}) {
       let cls = '', mark = '';
       if (it) { if (ci === q.answer) { cls = 'right'; mark = '정답'; } else if (ci === it.sel) { cls = 'wrong'; mark = '내 답'; } }
       const checked = !it && opt.sel === ci ? 'checked' : '';
-      return `<label class="choice ${cls}"><input type="radio" name="q-${esc(q.id)}" value="${ci}" data-q="${esc(q.id)}" ${checked} ${it ? 'disabled' : ''}><span class="no">${k + 1}</span><span class="tx">${inl(q.choices[ci])}</span>${mark ? `<span class="mk">${mark}</span>` : ''}</label>`;
+      return `<label class="choice ${cls}${it && ci === it.sel ? ' picked' : ''}"><input type="radio" name="q-${esc(q.id)}" value="${ci}" data-q="${esc(q.id)}" ${checked} ${it ? 'disabled' : ''}><span class="no">${k + 1}${it && ci === q.answer ? PEN_O : it && ci === it.sel ? PEN_X : ''}</span><span class="tx">${inl(q.choices[ci])}</span>${mark ? `<span class="mk">${mark}</span>` : ''}</label>`;
     }).join('')}</div>`;
   } else {
     const labels = q.labels || [''];
@@ -541,7 +544,7 @@ function qCard(q, n, opt = {}) {
       return `<label class="blank"><span class="lb">${esc(labels[i] || '답')}</span><input type="text" autocomplete="off" spellcheck="false" data-q="${esc(q.id)}" data-i="${i}" value="${esc(v)}" placeholder="답을 입력하세요"></label>`;
     }).join('')}</div>`;
   }
-  const head = `<div class="qhead"><span class="qno">${n}</span>${it ? `<span class="res ${it.ok ? 'ok' : 'no'}">${it.ok ? '정답' : '오답'}${it.guess ? ' · 찍음' : ''}</span>` : ''}<span class="dim qsub">${esc(c.subjectTitle)} · ${esc(c.title)}</span></div>`;
+  const head = `<div class="qhead"><span class="qno">${n}${it && n !== '' ? (it.ok ? PEN_O : PEN_X) : ''}</span>${it ? `<span class="res ${it.ok ? 'ok' : 'no'}">${it.ok ? '정답' : '오답'}${it.guess ? ' · 찍음' : ''}</span>` : ''}<span class="dim qsub">${esc(c.subjectTitle)} · ${esc(c.title)}</span></div>`;
   const tail = it
     ? `<div class="expl"><b>해설</b> ${stemHtml(q.explanation)}</div><div class="qfoot"><a href="#concept-${esc(c.id)}">개념 다시 보기</a>${opt.retry ? `<button class="link" data-act="retry-one" data-q="${esc(q.id)}">이 문제 다시 풀기</button>` : ''}<button class="link" data-act="report" data-q="${esc(q.id)}">오류 신고</button></div>`
     : `<label class="guess"><input type="checkbox" data-guess="${esc(q.id)}" ${opt.guess ? 'checked' : ''}> 찍었어요 (맞아도 복습에 다시 나옵니다)</label>`;
@@ -617,7 +620,7 @@ function vConcept(id) {
     <h1>${esc(c.title)}${c.weight === 3 ? '<span class="star">자주 출제</span>' : ''}</h1>
     <p class="lead">${inl(c.summary)}</p>
     <div class="prose">${md(c.body)}</div>
-    <div class="keys"><h3>시험 포인트</h3><ul>${(c.keyPoints || []).map((p) => `<li>${inl(p)}</li>`).join('')}</ul></div>
+    <div class="keys"><h3>시험 포인트</h3><ul>${(c.keyPoints || []).map((p) => `<li><mark>${inl(p)}</mark></li>`).join('')}</ul></div>
     <div class="src"><b>근거</b> ${(c.sources || []).map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>`).join(' · ')}<button class="link" data-act="report" data-c="${id}">오류 신고</button></div>
     <div class="cta"><div>${rec?.done ? `<span class="good">완료</span> <span class="dim">${kdate(rec.done)}${st.n ? ` · 누적 정답률 ${pct(st.ok, st.n)}%` : ''}</span>` : '<span class="dim">다 읽었으면 바로 문제를 풀어 확인하세요.</span>'}</div>
       <button class="btn primary big" data-act="concept-quiz" data-c="${id}">${rec?.done ? '문제 다시 풀기' : '문제 풀기'} (${c.qids.length}문제)</button></div>
