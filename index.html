@@ -3,23 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>자격증 뿌셔뿌셔</title>
+<title>Certstack</title>
 <meta name="claude:search" content="자격증 독학용 학습 앱. 정보처리기사, 정보통신기능사, SQLD의 개념 페이지를 읽고 확인 문제를 풀면 바로 자동 채점되고, 틀린 문제는 오답노트와 간격 반복 복습으로 다시 나온다. 실제 형식의 모의고사, 과목별 통계, 시험별 D-day가 있는 깔끔한 학습 대시보드.">
 <script>try{var t=localStorage.getItem('bb-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#2f5fd0">
+<meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="뿌셔뿌셔">
+<meta name="apple-mobile-web-app-title" content="Certstack">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<div id="splash" role="img" aria-label="Certstack, 오늘을 쌓다"><div><svg viewBox="0 0 100 104" aria-hidden="true"><g class="sp-s" style="--i:0"><path class="sp-e" d="M12 72L50 92L88 72V78L50 98L12 78Z"/><path class="sp-p" d="M50 52L88 72L50 92L12 72Z"/></g><g class="sp-s" style="--i:1"><path class="sp-e" d="M12 54L50 74L88 54V60L50 80L12 60Z"/><path class="sp-p" d="M50 34L88 54L50 74L12 54Z"/></g><g class="sp-s" style="--i:2"><path class="sp-e" d="M12 36L50 56L88 36V42L50 62L12 42Z"/><path class="sp-p" d="M50 16L88 36L50 56L12 36Z"/><path class="sp-o" pathLength="1" d="M57 27C71 28 74 40 58 45C42 48 27 41 31 33C35 25 52 23 64 29"/></g></svg><p class="sp-w">Certstack</p><p class="sp-t">오늘을 쌓다</p></div></div>
+<script>/* 타이틀 화면: 앱을 켤 때 한 번. 새로고침에는 나오지 않고, 누르면 바로 넘어간다 */
+(function(){var s=document.getElementById('splash'),k='bb-splash',seen;try{seen=sessionStorage.getItem(k);sessionStorage.setItem(k,'1')}catch(e){}if(seen){s.remove();return}
+var calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches,t=setTimeout(go,calm?900:2100);function go(){clearTimeout(t);s.className='bye';setTimeout(function(){s.remove()},calm?0:320)}s.addEventListener('click',go)})();</script>
 <div id="shell">
   <nav id="nav">
-    <div class="nav-top"><a class="brand" href="#today"><span class="brand-sub">정처기 · 정통기능사 · SQLD</span><span class="brand-main">자격증 뿌셔뿌셔</span></a><a class="theme-btn find-btn" href="#search" aria-label="찾기" title="찾기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></a><button id="theme-btn" class="theme-btn" type="button" aria-label="화면 모드 바꾸기"></button></div>
+    <div class="nav-top"><a class="brand" href="#today"><svg viewBox="8 12 84 90" aria-hidden="true"><g class="sp-s" style="--i:0"><path class="sp-e" d="M12 72L50 92L88 72V78L50 98L12 78Z"/><path class="sp-p" d="M50 52L88 72L50 92L12 72Z"/></g><g class="sp-s" style="--i:1"><path class="sp-e" d="M12 54L50 74L88 54V60L50 80L12 60Z"/><path class="sp-p" d="M50 34L88 54L50 74L12 54Z"/></g><g class="sp-s" style="--i:2"><path class="sp-e" d="M12 36L50 56L88 36V42L50 62L12 42Z"/><path class="sp-p" d="M50 16L88 36L50 56L12 36Z"/><path class="sp-o" pathLength="1" d="M57 27C71 28 74 40 58 45C42 48 27 41 31 33C35 25 52 23 64 29"/></g></svg><span><span class="brand-main">Certstack</span><span class="brand-sub">오늘을 쌓다</span></span></a><a class="theme-btn find-btn" href="#search" aria-label="찾기" title="찾기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></a><button id="theme-btn" class="theme-btn" type="button" aria-label="화면 모드 바꾸기"></button></div>
     <div id="menu"></div>
     <div id="nav-foot"></div>
   </nav>

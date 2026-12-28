@@ -1,12 +1,12 @@
 {
- "name": "자격증 뿌셔뿌셔",
- "short_name": "뿌셔뿌셔",
+ "name": "Certstack",
+ "short_name": "Certstack",
  "description": "정보처리기사·정보통신기능사·SQLD 개념 학습과 자동 채점 문제풀이",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
- "background_color": "#f5f6f8",
- "theme_color": "#2f5fd0",
+ "background_color": "#ffffff",
+ "theme_color": "#ffffff",
  "lang": "ko",
  "icons": [
   {

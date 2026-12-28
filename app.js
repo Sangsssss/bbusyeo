@@ -258,7 +258,7 @@ function gistStore(token) {
     if (id) return id;
     const list = await api('/gists?per_page=100');
     const g = list.find((x) => x.description === GDESC);
-    id = g ? g.id : (await api('/gists', { method: 'POST', body: JSON.stringify({ description: GDESC, public: false, files: { 'README.md': { content: '자격증 뿌셔뿌셔 학습 기록입니다. 앱이 자동으로 관리하니 직접 고치지 마세요.' } } }) })).id;
+    id = g ? g.id : (await api('/gists', { method: 'POST', body: JSON.stringify({ description: GDESC, public: false, files: { 'README.md': { content: 'Certstack 학습 기록입니다. 앱이 자동으로 관리하니 직접 고치지 마세요.' } } }) })).id;
     try { localStorage.setItem(GI, id); } catch (e) { /* 무시 */ }
     return id;
   };
@@ -958,7 +958,7 @@ const acts = {
   'cbt-del'(b) { state.cbt = state.cbt.filter((r) => String(r.id) !== b.dataset.id); save(); render(); },
   async export() {
     const body = JSON.stringify(state);
-    if (mode === 'server') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type: 'application/json' })); a.download = `뿌셔뿌셔-기록-${today()}.json`; a.click(); return; }
+    if (mode === 'server') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type: 'application/json' })); a.download = `Certstack-기록-${today()}.json`; a.click(); return; }
     try { await navigator.clipboard.writeText(body); toast('기록을 복사했습니다. 메모장 등에 붙여 넣어 .json 파일로 저장하세요.'); }
     catch (e) { await ask({ text: '자동 복사가 막혀 있습니다. 아래 칸의 내용을 모두 선택해 복사하세요.', input: 'area', value: body, ok: '닫기', cancel: '' }); }
   },
@@ -996,7 +996,7 @@ function applyTheme() {
   else root.setAttribute('data-theme', t);
   const dark = isDark();
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.setAttribute('content', dark ? '#12151b' : '#2f5fd0');
+  if (m) m.setAttribute('content', dark ? '#17181c' : '#ffffff');
   const b = $('#theme-btn');
   if (b) { b.innerHTML = dark ? SUN : MOON; b.title = dark ? '밝은 화면으로' : '어두운 화면으로'; b.setAttribute('aria-label', b.title); }
 }
