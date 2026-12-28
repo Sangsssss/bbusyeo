@@ -151,18 +151,50 @@ function find(index, q) {
   }).filter(Boolean).sort((a, b) => b.s - a.s);
 }
 
-const core = { DRILL, MIX, MIX_EX, mixItems, mask, cards, forecast, makeIndex, find };
+/* ═════════ 요약집: 암기 문장을 '용어 | 핵심' 줄과 순서 그림으로 나눈다 ═════════ */
+const splitOut = (s, re) => { const out = []; let d = 0, q = 0, cur = ''; for (let i = 0; i < s.length; i++) { const ch = s[i]; if (/[(\[{]/.test(ch)) d++; else if (/[)\]}]/.test(ch)) d = Math.max(0, d - 1); else if (ch === '"' || (ch === "'" && (q || /(^|[\s(,:=])$/.test(s.slice(0, i))))) q ^= 1; const m = !d && !q && s.slice(i).match(re); if (m) { out.push(cur); cur = ''; i += m[0].length - 1; } else cur += ch; } out.push(cur); return out.map((x) => x.trim()).filter(Boolean); };
+// '용어 = 뜻', '용어: 뜻', '용어는 뜻'을 나눈다. '같은', '쓰는'처럼 꾸미는 말에서는 자르지 않고 다음 자리를 본다
+const STEM = /(^|\s)(같|맞|좋|작|많|높|낮|쓰|주|받|보|오|가)$|(주고받|모르|당기|번지|하|되|있|없|않|이루|나오|만드|들어가|나가|흘러가)$/;
+function clause(s) {
+  let d = 0, q = 0;
+  for (let i = 1; i < Math.min(s.length - 1, 32); i++) {
+    const ch = s[i - 1]; if (/[(\[]/.test(ch)) d++; else if (/[)\]]/.test(ch)) d--; else if (ch === '"') q ^= 1; if (d || q) continue;
+    const m = s.slice(i).match(/^(\s*=\s+|\s*:\s+|(?:이란|란|은|는)\s+)(.+)$/); if (!m) continue;
+    const k = s.slice(0, i).trim(); if (!k || /,\s|^그래서/.test(k) || /(에|에서|면)$/.test(k) || ((k.match(/'/g) || []).length % 2) || (/은|는/.test(m[1]) && STEM.test(k)) || /[a-z] & \w$/.test(k)) { if (/=|:/.test(m[1])) return null; continue; }
+    return { k, v: m[2].trim() };
+  }
+  return null;
+}
+function digest(text) {
+  return splitOut(plain(text), /^\.\s+/).flatMap((s0) => {
+    const s = s0.replace(/\.$/, ''), bits = splitOut(s, /^\s*→\s*/);
+    if (bits.length >= 3 && !splitOut(s, /^,\s+/).slice(1).some((x) => /→/.test(x))) { const hk = clause(bits[0]), h = hk && [0, hk.k, hk.v], cs = splitOut(bits[bits.length - 1], /^,\s+/); return [{ k: h ? h[1] : '', flow: [h ? h[2] : bits[0], ...bits.slice(1, -1), cs[0]] }, ...(cs.length > 1 ? [{ t: cs.slice(1).join(', ') }] : [])]; }
+    const cs = splitOut(s, /^,\s+/), kv = cs.map(clause);
+    if (kv.length > 1 && kv.every(Boolean)) return kv;
+    // 뒤에도 '용어 = 뜻'이 이어지면 한 줄씩 나누고, 사이에 낀 조각은 앞 용어의 뜻에 붙인다
+    if (kv.slice(1).some(Boolean)) return cs.reduce((o, c, n) => { const l = o[o.length - 1]; if (kv[n]) o.push(kv[n]); else if (l) { if (l.k) l.v += ', ' + c; else l.t += ', ' + c; } else o.push({ t: c }); return o; }, []);
+    const one = clause(s); return [one || { t: s }];
+  });
+}
+// 개념 하나의 요약 재료: 암기 문장 → 다른 강조 문장 → 시험 포인트 순으로 고른다
+function gist(c) {
+  const notes = c.body.replace(/```[\s\S]*?```/g, '').split('\n').filter((l) => /^> /.test(l)).map((l) => l.slice(2)), memo = notes.filter((l) => /^[^:]{0,14}암기[^:]{0,8}:/.test(l)).map((l) => l.replace(/^[^:]*:\s*/, ''));
+  const pickd = (memo.length ? memo : notes.filter((l) => l.length < 200)).map((l) => l.replace(/^\[?(구분|구별|헷갈림|정리|판별|계산|행 수|핵심|함정|추적 요령|키워드|흐름 암기)[^:=→]{0,12}:\s*/, ''));
+  return pickd.length ? pickd : (c.keyPoints || []).slice(0, 3);
+}
+
+const core = { digest, gist, plain, DRILL, MIX, MIX_EX, mixItems, mask, cards, forecast, makeIndex, find };
 
 /* ═══════════════════════ 화면 ═══════════════════════ */
 const WHY = [['none', '몰랐음'], ['mix', '헷갈림'], ['slip', '실수'], ['calc', '계산']];
 function plus(x) {
-  const { $, view, esc, inl, stemHtml, md, EX, CON, QS, ST, ss, save, render, toast, today, addDays, diff, kdate, pct, shuffle, plan, examDate, examChip, examTabs, conceptStat, defaultExam, matchBlank, startQuiz, empty } = x;
+  const { $, view, esc, inl, stemHtml, md, EX, CON, QS, ST, ss, save, render, toast, today, addDays, diff, kdate, pct, shuffle, plan, examDate, examChip, examTabs, conceptStat, defaultExam, matchBlank, startQuiz, empty, LIVE } = x;
   const head = (t, d) => `<header class="top"><div><h1>${t}</h1><div class="dim">${d}</div></div></header>`;
-  const exOf = (id) => EX[id] || EX[ss.get('train-ex')] || EX[defaultExam()];
+  const exOf = () => LIVE().find((e) => e.id === ss.get('train-ex')) || EX[defaultExam()];
   const live = (t) => { const el = document.createElement('div'); el.innerHTML = t; return el; };
   const log = (key, ok) => { const d = x.state.drill[key] || { n: 0, ok: 0, h: [] }; x.state.drill[key] = { n: d.n + 1, ok: d.ok + (ok ? 1 : 0), h: [...d.h, ok ? 1 : 0].slice(-20), ts: Date.now() }; save(); };
   const acc = (key) => { const d = x.state.drill[key]; return d ? `<span class="dim">최근 ${d.h.length}번 중 ${d.h.reduce((a, b) => a + b, 0)}번 정답</span>` : '<span class="dim">아직 안 풂</span>'; };
-  const tabs = (cur, ex) => `<div class="tabs">${[['drill', '계산 연습'], ['mix', '비교 연습'], ['flash', '5분 카드'], ['sheet', '요약집']].map(([r, t]) => `<a class="tab ${r === cur ? 'on' : ''}" href="#${r}">${t}</a>`).join('')}</div><div class="exsel">${ST.exams.filter((e) => e.readyIds.length).map((e) => `<button type="button" class="${e.id === ex.id ? 'on' : ''}" data-act="train-ex" data-ex="${e.id}">${esc(e.short)}</button>`).join('')}</div>`;
+  const tabs = (cur, ex) => `<div class="tabs">${[['drill', '계산 연습'], ['mix', '비교 연습'], ['flash', '5분 카드'], ['sheet', '요약집']].map(([r, t]) => `<a class="tab ${r === cur ? 'on' : ''}" href="#${r}">${t}</a>`).join('')}</div><div class="exsel">${LIVE().filter((e) => e.readyIds.length).map((e) => `<button type="button" class="${e.id === ex.id ? 'on' : ''}" data-act="train-ex" data-ex="${e.id}">${esc(e.short)}</button>`).join('')}</div>`;
 
   /* ── 틀린 이유 ── */
   const whyRow = (qid, it) => { const r = x.state.q[qid]; if (!r || (it.ok && !it.guess)) return ''; const w = r.last?.why; return `<div class="why" role="group" aria-label="틀린 이유"><span>${it.ok ? '찍은' : '틀린'} 이유</span>${WHY.map(([k, t]) => `<button type="button" class="${k === w ? 'on' : ''}" aria-pressed="${k === w}" data-act="why" data-q="${esc(qid)}" data-w="${k}">${t}</button>`).join('')}</div>`; };
@@ -235,14 +267,20 @@ function plus(x) {
 
   /* ── 요약집 ── */
   function vSheet() {
-    const ex = exOf(), wk = ex.readyIds.map((id) => ({ id, ...conceptStat(id) })).filter((s) => s.n >= 2 && s.ok / s.n < 0.7).sort((a, b) => a.ok / a.n - b.ok / b.n).slice(0, 25);
-    const memo = (id) => CON[id].body.split('\n').filter((l) => /^> *암기/.test(l)).map((l) => l.replace(/^> *암기[^:]*: */, ''));
-    const fs = Object.values(DRILL).filter((d) => d.exams.includes(ex.id));
-    view.innerHTML = head('연습', '시험 직전에 볼 것만 모았습니다. 인쇄하거나 PDF로 저장할 수 있습니다.').replace('class="top"', 'class="top noprint"') + `<div class="noprint">${tabs('sheet', ex)}<div class="actions"><button class="btn primary" data-act="print">인쇄·PDF 저장</button></div></div>
-      <article class="sheet"><h1>${esc(ex.short)} 요약집</h1><p class="dim">시험 ${kdate(examDate(ex))} · ${kdate(today())} 기준</p>
-      <h2>내가 자주 틀린 개념</h2>${wk.length ? wk.map((s) => `<section><h3><a href="#concept-${s.id}">${esc(CON[s.id].title)}</a> <span class="dim">정답률 ${pct(s.ok, s.n)}%</span></h3><ul>${CON[s.id].keyPoints.map((k) => `<li>${inl(k)}</li>`).join('')}</ul></section>`).join('') : '<p class="dim">아직 약한 개념이 없습니다. 문제를 풀면 정답률이 낮은 개념이 여기에 모입니다.</p>'}
-      ${fs.length ? `<h2>계산 공식</h2><ul>${fs.map((d) => `<li><b>${d.t}</b> ${d.f.map(esc).join(' / ')}</li>`).join('')}</ul>` : ''}
-      <h2>암기 문장</h2>${ex.subjects.map((s) => { const r = s.units.flatMap((u) => u.concepts).filter((c) => CON[c.id].ready).map((c) => [c, memo(c.id)]).filter(([, m]) => m.length); return r.length ? `<h3>${esc(s.title)}</h3><ul>${r.map(([c, m]) => `<li><b>${esc(c.title)}</b> ${m.map(inl).join(' ')}</li>`).join('')}</ul>` : ''; }).join('')}</article>`;
+    const ex = exOf(), sub = ex.subjects.find((s) => s.id === ss.get('sh-sub')) || (ss.get('sh-sub') === 'all' ? null : ex.subjects[0]), f = ss.get('sh-f') || 'all', hid = ss.get('sh-hid') === '1';
+    const bad = (id) => { const s = conceptStat(id); return s.n >= 2 && s.ok / s.n < 0.7 ? pct(s.ok, s.n) : null; };
+    const val = (v) => (hid ? `<button type="button" class="pk" data-act="peek" aria-label="가린 내용 보기">${esc(v)}</button>` : esc(v));
+    const line = (d) => d.flow ? `<div class="kv fl">${d.k ? `<b>${esc(d.k)}</b>` : ''}<ol>${d.flow.map((w) => `<li>${val(w)}</li>`).join('')}</ol></div>` : d.k ? `<div class="kv"><b>${esc(d.k)}</b><span>${val(d.v)}</span></div>` : `<div class="kv t"><span>${esc(d.t)}</span></div>`;
+    const forms = {}; Object.values(DRILL).filter((d) => d.exams.includes(ex.id)).forEach((d) => { forms[d.cids?.[ex.id] || d.cid] = d.f; });
+    const card = (c) => { const C = CON[c.id], w = bad(c.id); return `<article class="sc ${w !== null ? 'weak' : ''}"><h4><a href="#concept-${c.id}">${esc(c.title)}</a>${c.weight === 3 ? '<span class="star">자주 출제</span>' : ''}${w !== null ? `<span class="wk">정답률 ${w}%</span>` : ''}</h4>${gist(C).flatMap(digest).map(line).join('')}${forms[c.id] ? `<div class="fm">${forms[c.id].map((x2) => `<code>${esc(x2)}</code>`).join('')}</div>` : ''}</article>`; };
+    const pass = (c) => CON[c.id].ready && (f === 'all' || (f === 'hot' ? c.weight === 3 : bad(c.id) !== null));
+    const parts = (sub ? [sub] : ex.subjects).map((s) => ({ s, us: s.units.map((u, i) => ({ u, i, cs: u.concepts.filter(pass) })).filter((k) => k.cs.length) })).filter((k) => k.us.length), n = parts.reduce((a2, k) => a2 + k.us.reduce((b2, u) => b2 + u.cs.length, 0), 0);
+    view.innerHTML = head('요약집', '왼쪽이 용어, 오른쪽이 외울 내용입니다.').replace('class="top"', 'class="top noprint"') + `<div class="noprint">${tabs('sheet', ex)}
+      <div class="sh-s">${[...ex.subjects.map((s) => [s.id, s.title]), ...(ex.subjects.length > 1 ? [['all', '전체 과목']] : [])].map(([id, t]) => `<button type="button" class="${(sub ? sub.id : 'all') === id ? 'on' : ''}" data-act="sh" data-k="sub" data-v="${id}">${esc(t)}</button>`).join('')}</div>
+      <div class="sh-t"><div class="exsel">${[['all', '전체'], ['hot', '자주 출제'], ['weak', '내가 틀린 것']].map(([k, t]) => `<button type="button" class="${f === k ? 'on' : ''}" data-act="sh" data-k="f" data-v="${k}">${t}</button>`).join('')}</div><label class="sim-chk"><input type="checkbox" id="sh-hid" ${hid ? 'checked' : ''}> 가리고 외우기</label><button class="link" data-act="print">인쇄·PDF</button></div>
+      ${n && parts[0].us.length > 1 && sub ? `<nav class="sh-n" aria-label="단원 바로 가기">${parts[0].us.map((k) => `<button type="button" data-act="sh-go" data-u="${k.u.id}">${k.i + 1}. ${esc(k.u.title)}</button>`).join('')}</nav>` : ''}</div>
+      <div class="sheet ${hid ? 'hid' : ''}"><p class="pr">${esc(ex.short)} 요약집 · 시험 ${kdate(examDate(ex))}</p>${n ? parts.map((k) => `<h2 class="sh-h">${esc(k.s.title)} <span class="dim">${k.us.reduce((a2, u) => a2 + u.cs.length, 0)}개</span></h2>${k.us.map((u) => `<section id="su-${u.u.id}"><h3><i>${u.i + 1}</i>${esc(u.u.title)}</h3><div class="sg">${u.cs.map(card).join('')}</div></section>`).join('')}`).join('') : empty(f === 'weak' ? '이 과목에서 정답률 70% 아래인 개념이 없습니다.' : '보여 줄 내용이 없습니다.')}</div>`;
+    const h = $('#sh-hid'); h.onchange = () => { ss.set('sh-hid', h.checked ? '1' : '0'); render(); };
   }
 
   /* ── 검색 ── */
@@ -250,10 +288,10 @@ function plus(x) {
   function vSearch() {
     IX = IX || makeIndex(Object.values(CON).filter((c) => c.ready));
     const list = () => {
-      const q = ss.get('find') || '', tk = q.trim().split(/\s+/), r = find(IX, q);
+      const q = ss.get('find') || '', tk = q.trim().split(/\s+/), r = find(IX, q).filter((h) => !x.state.settings.exams[CON[h.id].examId]?.off);
       $('#s-res').innerHTML = !q.trim() ? '<p class="dim">용어, 약어, 영문 모두 찾을 수 있습니다. 예: LRU, 정규화, 3-way</p>' : !r.length ? empty('찾는 내용이 없습니다. 다른 말이나 더 짧은 말로 찾아보세요.') : `<p class="dim">${r.length}개 개념</p>` + r.slice(0, 40).map((h) => { const c = CON[h.id], p = h.line.toLowerCase().indexOf(tk[0].toLowerCase()), i = p > 30 ? Math.min(p, h.line.indexOf(' ', p - 30) + 1 || p) : 0; return `<a class="srow" href="#concept-${h.id}"><span class="srow-t">${HOT(c.title, tk)}</span><span class="dim">${esc(EX[c.examId].short)} · ${esc(c.subjectTitle)}</span><span class="srow-l">${i ? '… ' : ''}${HOT(h.line.slice(i, i + 110), tk)}${h.line.length > i + 110 ? ' …' : ''}</span></a>`; }).join('');
     };
-    view.innerHTML = `<header class="top"><h1>찾기</h1></header><input type="search" id="s-q" class="sbox" placeholder="개념 ${IX.length}개에서 찾기" aria-label="검색어" autocomplete="off" value="${esc(ss.get('find') || '')}"><div id="s-res"></div>`;
+    view.innerHTML = `<header class="top"><h1>찾기</h1></header><input type="search" id="s-q" class="sbox" placeholder="개념에서 찾기" aria-label="검색어" autocomplete="off" value="${esc(ss.get('find') || '')}"><div id="s-res"></div>`;
     const inp = $('#s-q'); inp.oninput = () => { ss.set('find', inp.value); list(); }; list(); if (!inp.value) inp.focus({ preventScroll: true });
     view.querySelector('#s-res').onclick = (e) => { if (e.target.closest('.srow')) ss.set('jump', ss.get('find')); };
   }
@@ -265,7 +303,7 @@ function plus(x) {
   /* ── 합격 가능성 ── */
   function qStat(cid) { let n = 0, ok = 0; for (const q of CON[cid].qids) { const l = x.state.q[q]?.last; if (l) { n++; ok += l.ok ? (l.guess ? 0.25 : 1) : 0; } } return { n, ok }; }
   function passPanel() {
-    const t = today(), list = ST.exams.filter((ex) => ex.readyIds.length && plan(ex).status === 'active'); if (!list.length) return '';
+    const t = today(), list = LIVE().filter((ex) => ex.readyIds.length && plan(ex).status === 'active'); if (!list.length) return '';
     return list.map((ex) => {
       const mocks = x.state.sessions.filter((s) => s.kind === 'mock' && s.examId === ex.id && diff(t, s.d) <= 30).slice(-3), f = forecast(ex, CON, qStat, mocks), m = ex.mock;
       const msg = { early: '아직 판단하기 이릅니다', risk: `과락 위험: ${f.risk.map((r) => esc(r.t)).join(', ')}`, pass: '합격권입니다', near: '합격선 근처입니다', low: '아직 합격선에 못 미칩니다' }[f.level];
@@ -278,7 +316,7 @@ function plus(x) {
   /* ── 접수 알림 ── */
   function applyPanel() {
     const t = today();
-    return ST.exams.map((ex) => {
+    return LIVE().map((ex) => {
       if (x.state.settings.exams[ex.id]?.applied) return '';
       const link = ex.applyUrl ? `<a class="btn" href="${esc(ex.applyUrl)}" target="_blank" rel="noopener">접수 사이트</a>` : '', ok = `<button class="btn" data-act="applied" data-ex="${ex.id}">접수했어요</button>`;
       if (!ex.apply) return ex.applyWatch && t >= ex.applyWatch && t < examDate(ex) ? `<section class="apply"><div>${examChip(ex)} <b>원서접수 일정을 확인하세요</b><p>${esc(ex.applyNote || '')}</p></div><div class="actions">${link}${ok}</div></section>` : '';
@@ -296,6 +334,9 @@ function plus(x) {
     'flash-open'() { F.open = true; render(); $('[data-ok="1"]').focus({ preventScroll: true }); },
     'flash-r'(b) { const ok = b.dataset.ok === '1', k = F.list[F.i].key, box = ok ? Math.min(5, (x.state.flash[k]?.[0] ?? 1) + 1) : 1; x.state.flash[k] = [box, addDays(today(), GAP[box]), Date.now()]; save(); if (ok) F.ok++; F.i++; F.open = false; render(); },
     'flash-again'() { F = null; render(); },
+    sh(b) { ss.set('sh-' + b.dataset.k, b.dataset.v); const y = window.scrollY; render(); window.scrollTo(0, y); },
+    'sh-go'(b) { const e = document.getElementById('su-' + b.dataset.u); if (e) window.scrollTo({ top: e.getBoundingClientRect().top + window.scrollY - 64, behavior: 'smooth' }); },
+    peek(b) { b.classList.toggle('open'); },
     print() { try { window.print(); } catch (e) { toast('이 화면에서는 인쇄할 수 없습니다.'); } },
     applied(b) { const s = x.state.settings; (s.exams[b.dataset.ex] || (s.exams[b.dataset.ex] = {})).applied = true; s.ts = Date.now(); save(); render(); toast('알림을 껐습니다. 고른 시험 날짜는 설정에서 바꿔 주세요.'); },
     ics(b) { const ex = EX[b.dataset.ex], d = (s) => s.replace(/-/g, ''), text = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//bbusyeo//KO', 'BEGIN:VEVENT', `UID:${ex.id}-${d(ex.apply[0])}@bbusyeo`, `DTSTAMP:${d(today())}T000000Z`, `DTSTART;VALUE=DATE:${d(ex.apply[0])}`, `DTEND;VALUE=DATE:${d(addDays(ex.apply[1], 1))}`, `SUMMARY:${ex.short} 원서접수`, `URL:${ex.applyUrl || ''}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:원서접수', 'TRIGGER:PT9H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n'), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/calendar' })); a.download = `${ex.short} 원서접수.ics`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },

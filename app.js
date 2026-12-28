@@ -407,6 +407,9 @@ const examStart = (ex) => {
   const first = state.settings.firstUse;
   return first && first > ex.start ? first : ex.start; // 처음 켠 날보다 앞선 계획은 그날부터 시작
 };
+// 설정에서 켠 시험만 (모두 꺼진 상태는 막지만, 혹시 그러면 전부 보여 준다)
+const LIVE = () => { const l = ST.exams.filter((ex) => !state.settings.exams[ex.id]?.off); return l.length ? l : ST.exams; };
+const liveQ = (qid) => !state.settings.exams[CON[QS[qid].conceptId].examId]?.off;
 const examDate = (ex) => state.settings.exams[ex.id]?.date || ex.date;
 
 /* ───────── 간격 반복 ───────── */
@@ -427,7 +430,7 @@ function record(qid, ok, guess, sel) {
 function dueList(examId) {
   const t = today();
   return Object.keys(state.q)
-    .filter((id) => QS[id] && state.q[id].due && state.q[id].due <= t && (!examId || CON[QS[id].conceptId].examId === examId))
+    .filter((id) => QS[id] && state.q[id].due && state.q[id].due <= t && (examId ? CON[QS[id].conceptId].examId === examId : liveQ(id)))
     .sort((a, b) => state.q[a].box - state.q[b].box || (state.q[a].due < state.q[b].due ? -1 : 1));
 }
 
@@ -549,9 +552,9 @@ function conceptStat(id) {
   return { n, ok };
 }
 function examTabs(cur, route) {
-  return `<div class="tabs">${ST.exams.map((ex) => `<a class="tab ${ex.id === cur ? 'on' : ''}" href="#${route}-${ex.id}">${esc(ex.short)}</a>`).join('')}</div>`;
+  return `<div class="tabs">${LIVE().map((ex) => `<a class="tab ${ex.id === cur ? 'on' : ''}" href="#${route}-${ex.id}">${esc(ex.short)}</a>`).join('')}</div>`;
 }
-const defaultExam = () => (ST.exams.find((ex) => plan(ex).status === 'active' && ex.readyIds.length) || ST.exams.find((ex) => ex.readyIds.length) || ST.exams[0] || {}).id;
+const defaultExam = () => (LIVE().find((ex) => plan(ex).status === 'active' && ex.readyIds.length) || LIVE().find((ex) => ex.readyIds.length) || LIVE()[0] || {}).id;
 const empty = (msg) => `<div class="empty">${msg}</div>`;
 // 빨간 펜 채점 표시 (손으로 그린 듯한 선, 채점할 때 그려지는 모습)
 const PEN_O = '<svg class="pen" viewBox="0 0 44 44" aria-hidden="true"><path pathLength="1" d="M24 5c10 0 16 7 15 16s-8 17-18 17S5 31 6 21 14 5 27 6"/></svg>';
@@ -592,7 +595,7 @@ function vToday() {
   const t = today();
   const due = dueList();
   const limit = state.settings.reviewLimit || 40;
-  const plans = ST.exams.map((ex) => ({ ex, p: plan(ex) }));
+  const plans = LIVE().map((ex) => ({ ex, p: plan(ex) }));
   const active = plans.filter((x) => x.p.status === 'active' && x.p.total);
   const todayQ = state.sessions.filter((s) => s.d === t).reduce((n, s) => n + s.total, 0);
   const todayOk = state.sessions.filter((s) => s.d === t).reduce((n, s) => n + s.correct, 0);
@@ -728,10 +731,10 @@ function vProblems(tab) {
   tab = tab || 'history';
   const tabs = `<div class="tabs"><a class="tab ${tab === 'history' ? 'on' : ''}" href="#problems-history">푼 문제 기록</a><a class="tab ${tab === 'pick' ? 'on' : ''}" href="#problems-pick">골라 풀기</a></div>`;
   if (tab === 'pick') {
-    const exId = ss.get('pick-ex') || defaultExam(), ex = EX[exId] || ST.exams[0];
+    const exId = ss.get('pick-ex') || defaultExam(), ex = EX[exId] || LIVE()[0];
     const pool = (sid, src) => ex.readyIds.filter((id) => !sid || CON[id].subjectId === sid).flatMap((id) => CON[id].qids).filter((q) => src === 'new' ? !state.q[q] : src === 'wrong' ? state.q[q]?.wrong : true);
     view.innerHTML = `<header class="top"><div><h1>문제</h1><div class="dim">원하는 범위를 골라 섞어서 풉니다. 여러 단원을 섞어 풀면 실전에서 더 잘 떠오릅니다.</div></div></header>${tabs}
-      <section class="card form"><label>시험<select id="p-ex">${ST.exams.filter((e) => e.readyIds.length).map((e) => `<option value="${e.id}" ${e.id === ex.id ? 'selected' : ''}>${esc(e.title)}</option>`).join('')}</select></label>
+      <section class="card form"><label>시험<select id="p-ex">${LIVE().filter((e) => e.readyIds.length).map((e) => `<option value="${e.id}" ${e.id === ex.id ? 'selected' : ''}>${esc(e.title)}</option>`).join('')}</select></label>
       <label>과목<select id="p-sub"><option value="">전체 과목</option>${ex.subjects.map((s) => `<option value="${s.id}">${esc(s.title)}</option>`).join('')}</select></label>
       <label>범위<select id="p-src"><option value="all">전체 문제</option><option value="new">아직 안 푼 문제</option><option value="wrong">틀린 적 있는 문제</option></select></label>
       <label>문제 수<select id="p-n"><option>10</option><option selected>20</option><option>30</option><option>50</option></select></label>
@@ -817,14 +820,14 @@ function vStats() {
   const doneAll = Object.keys(state.concepts).filter((id) => CON[id] && state.concepts[id].done).length;
   const last14 = Array.from({ length: 14 }, (_, i) => addDays(t, i - 13)).map((d) => ({ d, n: state.sessions.filter((s) => s.d === d).reduce((k, s) => k + s.total, 0) }));
   const mx = Math.max(1, ...last14.map((x) => x.n));
-  const exHtml = ST.exams.filter((ex) => ex.readyIds.length).map((ex) => `<section class="card"><h2>${examChip(ex)} ${esc(ex.title)}</h2><div class="tw"><table><thead><tr><th>과목</th><th>진도</th><th>정답률</th><th>푼 횟수</th></tr></thead><tbody>${ex.subjects.map((s) => {
+  const exHtml = LIVE().filter((ex) => ex.readyIds.length).map((ex) => `<section class="card"><h2>${examChip(ex)} ${esc(ex.title)}</h2><div class="tw"><table><thead><tr><th>과목</th><th>진도</th><th>정답률</th><th>푼 횟수</th></tr></thead><tbody>${ex.subjects.map((s) => {
     const ids = s.units.flatMap((u) => u.concepts.map((c) => c.id)).filter((id) => CON[id].ready);
     const dn = ids.filter((id) => state.concepts[id]?.done).length;
     const st = ids.map(conceptStat).reduce((a, b) => ({ n: a.n + b.n, ok: a.ok + b.ok }), { n: 0, ok: 0 });
     const acc = pct(st.ok, st.n);
     return `<tr><td>${esc(s.title)}</td><td><span class="bar wide"><i style="width:${pct(dn, ids.length)}%"></i></span> ${dn}/${ids.length}</td><td>${st.n ? `<b class="${acc < 60 ? 'bad' : acc >= 80 ? 'good' : ''}">${acc}%</b>` : '-'}</td><td>${st.n}</td></tr>`;
   }).join('')}</tbody></table></div></section>`).join('');
-  const weak = Object.keys(CON).filter((id) => CON[id].ready).map((id) => ({ id, ...conceptStat(id) })).filter((x) => x.n >= 3 && x.ok / x.n < 0.7).sort((a, b) => a.ok / a.n - b.ok / b.n).slice(0, 10);
+  const weak = Object.keys(CON).filter((id) => CON[id].ready && !state.settings.exams[CON[id].examId]?.off).map((id) => ({ id, ...conceptStat(id) })).filter((x) => x.n >= 3 && x.ok / x.n < 0.7).sort((a, b) => a.ok / a.n - b.ok / b.n).slice(0, 10);
   view.innerHTML = `<header class="top"><div><h1>통계</h1><div class="dim">어디가 약한지 확인하고 그 개념부터 다시 봅니다.</div></div></header>
     <div class="kpis"><div class="kpi"><div class="kpi-n">${doneAll}</div><div class="dim">완료한 개념</div></div><div class="kpi"><div class="kpi-n">${n}</div><div class="dim">푼 문제 (누적)</div></div><div class="kpi"><div class="kpi-n">${n ? pct(ok, n) + '%' : '-'}</div><div class="dim">전체 정답률</div></div><div class="kpi"><div class="kpi-n">${streak}일</div><div class="dim">연속 학습</div></div></div>
     ${PLUS ? PLUS.passPanel() : ''}<section class="card"><h2>최근 14일 푼 문제 수</h2><div class="days">${last14.map((x) => `<div class="day"><div class="day-n">${x.n || ''}</div><div class="day-b"><i style="height:${(x.n / mx) * 100}%"></i></div><div class="day-d">${parse(x.d).getDate()}</div></div>`).join('')}</div></section>
@@ -883,10 +886,9 @@ function vCbt() {
 
 /* ───────── 화면: 설정 ───────── */
 function vSettings() {
-  view.innerHTML = `<header class="top"><div><h1>설정</h1><div class="dim">시험 날짜를 바꾸면 하루 분량이 자동으로 다시 계산됩니다.</div></div></header>
+  view.innerHTML = `<header class="top"><div><h1>설정</h1><div class="dim">공부할 시험, 날짜, 화면을 정합니다.</div></div></header>
     <section class="card"><h2>화면</h2><div class="seg" role="group" aria-label="화면 모드">${[['system', '기기 설정 따르기'], ['light', '밝게'], ['dark', '어둡게']].map(([k, t]) => `<button type="button" class="${getTheme() === k ? 'on' : ''}" data-act="theme" data-t="${k}" aria-pressed="${getTheme() === k}">${t}</button>`).join('')}</div><p class="dim" style="margin:10px 0 0">이 기기에만 적용됩니다. 메뉴 옆 해·달 버튼으로도 바로 바꿀 수 있습니다.</p></section>
-    <section class="card"><h2>시험 날짜</h2><p class="dim">CBT 시험은 접수할 때 고른 날짜로 바꿔 주세요. SQLD는 일정이 공고되면 수정하세요.</p>
-      <div class="dates">${ST.exams.map((ex) => `<div class="drow"><div class="drow-h">${examChip(ex)}<span class="dim">${esc(ex.dateNote || '')}</span></div><div class="drow-f"><label>공부 시작일<input type="date" data-set="start" data-ex="${ex.id}" value="${examStart(ex)}"></label><label>시험일<input type="date" data-set="date" data-ex="${ex.id}" value="${examDate(ex)}"></label></div></div>`).join('')}</div></section>
+    ${EXAMS.settingsCard()}
     <section class="card"><h2>복습</h2><label class="inline">하루 복습 최대 문제 수 <select id="s-limit">${[20, 30, 40, 60, 100].map((v) => `<option ${v === (state.settings.reviewLimit || 40) ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <p class="dim">틀린 문제는 1일 뒤, 맞힌 문제는 3일 → 7일 → 14일 → 30일 간격으로 다시 나옵니다. 시험 전날까지는 한 번씩 꼭 돌아오도록 간격이 줄어듭니다.</p></section>
     ${!inArtifact() && mode !== 'server' ? `<section class="card"><h2>폰·PC 동기화 (GitHub)</h2>${mode === 'db' && DB.kind === 'gist'
@@ -967,14 +969,17 @@ const acts = {
   },
 };
 // 학습 보조 기능 (plus.js)
-const PLUS = window.BB_PLUS ? window.BB_PLUS({ get state() { return state; }, $, view, esc, inl, stemHtml, md, EX, CON, QS, ST, ss, save, render, toast, today, addDays, diff, kdate, pct, shuffle, plan, examDate, examChip, examTabs, conceptStat, defaultExam, matchBlank, startQuiz, empty }) : null;
+const CTX = { get state() { return state; }, $, view, esc, inl, stemHtml, md, EX, CON, QS, ST, ss, save, render, toast, today, addDays, diff, kdate, pct, shuffle, plan, examDate, examChip, examTabs, conceptStat, defaultExam, matchBlank, startQuiz, empty, LIVE, examStart, dday };
+const PLUS = window.BB_PLUS ? window.BB_PLUS(CTX) : null;
+const EXAMS = window.BB_EXAMS ? window.BB_EXAMS(CTX) : null; // 시험 고르기 (exams.js)
 if (PLUS) Object.assign(acts, PLUS.acts);
+if (EXAMS) Object.assign(acts, EXAMS.acts);
 view.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && acts[b.dataset.act]) { e.preventDefault(); Promise.resolve(acts[b.dataset.act](b)).catch(() => toast('처리하지 못했습니다. 다시 시도해 주세요.')); } });
 
 /* ───────── 메뉴와 라우터 ───────── */
 const MENU = [['today', '오늘'], ['concepts', '개념'], ['problems', '문제'], ['wrong', '오답노트'], ['drill', '연습'], ['mock', '모의고사'], ['cbt', 'CBT 기출'], ['stats', '통계'], ['prefs', '설정']];
 function route() {
-  const m = location.hash.slice(1).match(/^(today|concepts|concept|quiz|result|problems|wrong|mock|cbt|stats|prefs|drill|mix|flash|sheet|search)(?:-(.+))?$/);
+  const m = location.hash.slice(1).match(/^(today|concepts|concept|quiz|result|problems|wrong|mock|cbt|stats|prefs|drill|mix|flash|sheet|search|add|certs|cert|finish|start)(?:-(.+))?$/);
   return m ? [m[1], m[2]] : ['today'];
 }
 /* ───────── 화면 모드 (기기 설정 / 밝게 / 어둡게) — 기기마다 따로 기억 ───────── */
@@ -1000,16 +1005,17 @@ const syncBad = () => mode === 'local' || !!syncNote;
 function nav() {
   document.querySelectorAll('.sync-line').forEach((el) => { el.textContent = syncText(); el.classList.toggle('bad', syncBad()); });
   const cur = route()[0];
-  const map = { concept: 'concepts', quiz: 'today', result: 'today', mix: 'drill', flash: 'drill', sheet: 'drill' };
+  const map = { concept: 'concepts', quiz: 'today', result: 'today', mix: 'drill', flash: 'drill', sheet: 'drill', add: 'prefs', cert: 'prefs', certs: 'prefs', finish: 'prefs', start: 'prefs' };
   const due = dueList().length;
-  const weak = Object.keys(state.q).filter((id) => QS[id] && state.q[id].wrong > 0 && state.q[id].box <= 3).length;
+  const weak = Object.keys(state.q).filter((id) => QS[id] && state.q[id].wrong > 0 && state.q[id].box <= 3 && liveQ(id)).length;
   $('#menu').innerHTML = MENU.map(([k, t]) => `<a href="#${k}" class="${(map[cur] || cur) === k ? 'on' : ''}">${t}${k === 'today' && due ? `<span class="badge">${due}</span>` : ''}${k === 'wrong' && weak ? `<span class="badge soft">${weak}</span>` : ''}</a>`).join('');
-  $('#nav-foot').innerHTML = ST.exams.map((ex) => `<div class="nf"><span>${esc(ex.short)}</span><b style="color:${ex.color}">${dday(examDate(ex))}</b></div>`).join('') + `<div class="nf-save sync-line ${syncBad() ? 'bad' : ''}">${esc(syncText())}</div>`;
+  $('#nav-foot').innerHTML = LIVE().map((ex) => `<div class="nf"><span>${esc(ex.short)}</span><b style="color:${ex.color}">${dday(examDate(ex))}</b></div>`).join('') + `<div class="nf-save sync-line ${syncBad() ? 'bad' : ''}">${esc(syncText())}</div>`;
 }
 function render() {
   clearInterval(timer); view.oninput = null; view.onchange = null;
   const [r, arg] = route();
-  ({ today: vToday, concepts: () => vConcepts(arg), concept: () => vConcept(decodeURIComponent(arg || '')), quiz: vQuiz, result: vResult, problems: () => vProblems(arg), wrong: () => vWrong(arg), mock: () => vMock(arg), cbt: vCbt, stats: vStats, prefs: vSettings, ...(PLUS ? Object.fromEntries(Object.entries(PLUS.views).map(([k, f]) => [k, () => f(arg)])) : {}) }[r] || vToday)();
+  document.body.classList.toggle('solo', r === 'start');
+  ({ today: vToday, concepts: () => vConcepts(arg), concept: () => vConcept(decodeURIComponent(arg || '')), quiz: vQuiz, result: vResult, problems: () => vProblems(arg), wrong: () => vWrong(arg), mock: () => vMock(arg), cbt: vCbt, stats: vStats, prefs: vSettings, ...(PLUS ? Object.fromEntries(Object.entries({ ...PLUS.views, ...(EXAMS ? EXAMS.views : {}) }).map(([k, f]) => [k, () => f(arg)])) : {}) }[r] || vToday)();
   if (r !== 'quiz' && r !== 'result' && ss.get(SS)) view.insertAdjacentHTML('afterbegin', '<div class="resume"><span>풀다가 만 문제가 있습니다.</span><button class="btn primary" data-act="resume">이어서 풀기</button><button class="link" data-act="drop-session">버리기</button></div>');
   nav();
   if (render.last !== location.hash) { window.scrollTo(0, 0); render.last = location.hash; }
