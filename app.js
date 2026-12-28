@@ -887,6 +887,7 @@ function vCbt() {
 /* ───────── 화면: 설정 ───────── */
 function vSettings() {
   view.innerHTML = `<header class="top"><div><h1>설정</h1><div class="dim">공부할 시험, 날짜, 화면을 정합니다.</div></div></header>
+    ${EXAMS.profileCards()}
     <section class="card"><h2>화면</h2><div class="seg" role="group" aria-label="화면 모드">${[['system', '기기 설정 따르기'], ['light', '밝게'], ['dark', '어둡게']].map(([k, t]) => `<button type="button" class="${getTheme() === k ? 'on' : ''}" data-act="theme" data-t="${k}" aria-pressed="${getTheme() === k}">${t}</button>`).join('')}</div><p class="dim" style="margin:10px 0 0">이 기기에만 적용됩니다. 메뉴 옆 해·달 버튼으로도 바로 바꿀 수 있습니다.</p></section>
     ${EXAMS.settingsCard()}
     <section class="card"><h2>복습</h2><label class="inline">하루 복습 최대 문제 수 <select id="s-limit">${[20, 30, 40, 60, 100].map((v) => `<option ${v === (state.settings.reviewLimit || 40) ? 'selected' : ''}>${v}</option>`).join('')}</select></label>

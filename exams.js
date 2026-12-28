@@ -36,6 +36,14 @@ function exams(x) {
   const top = (t, d, back) => `<header class="top">${back ? `<div class="crumb"><a href="${back[0]}">${back[1]}</a></div>` : ''}<h1>${t}</h1>${d ? `<div class="dim">${d}</div>` : ''}</header>`;
   const joinTags = (a) => a.slice(0, 3).join(', ');
 
+  /* ── 설정 맨 위: 내 이력, 가진 자격증 ── */
+  function profileCards() {
+    const m = S().me || {}, y = (m.work || []).reduce((n, k) => n + k.y, 0), have = held().map((h) => byId[h]).filter(Boolean), n = hasMe() ? CERTS.filter((c) => (c.nat && RULES[c.g] || c.rule) && elig(c).st === 'ok').length : 0;
+    const sum = [m.edu && EDU.find((k) => k[0] === m.edu)?.[1], m.major, y && `경력 ${yr(Math.round(y * 12) / 12)}`, m.credit && `학점은행제 ${m.credit}학점`].filter(Boolean);
+    return `<section class="card"><h2>내 이력·응시 자격</h2>${hasMe() ? `<p>${sum.map(esc).join(' · ')}</p><p class="dim">자격 조건이 있는 시험 가운데 ${n}개가 응시 가능해 보입니다.</p>` : '<p class="dim">학력과 경력을 넣으면 기사·산업기사 시험을 볼 수 있는지 알려 드립니다.</p>'}<div class="actions"><a class="btn ${hasMe() ? '' : 'primary'}" href="#me">${hasMe() ? '이력과 결과 보기' : '내 이력 넣기'}</a></div></section>
+    <section class="card"><h2>가진 자격증</h2>${have.length ? `<div class="tags">${have.map((c) => `<span>${esc(c.t)}</span>`).join('')}</div>` : '<p class="dim">이미 딴 자격증을 고르면 시험 추천과 응시 자격 안내에 씁니다.</p>'}<div class="actions" style="margin-top:14px"><a class="btn" href="#certs">${have.length ? '자격증 고치기' : '자격증 고르기'}</a></div></section>`;
+  }
+
   /* ── 설정 안의 '내 시험' ── */
   function settingsCard() {
     const rowOf = (ex) => {
@@ -44,7 +52,7 @@ function exams(x) {
         ${on ? `<div class="drow-f"><label>공부 시작일<input type="date" data-set="start" data-ex="${ex.id}" value="${examStart(ex)}"></label><label>시험일<input type="date" data-set="date" data-ex="${ex.id}" value="${examDate(ex)}"></label><a class="link" href="#finish-${ex.id}">시험 봤어요</a></div><div class="dim er-n">${esc(ex.dateNote || '')}</div>` : ''}</div>`;
     };
     return `<section class="card"><h2>내 시험</h2><p class="dim">끈 시험은 오늘 분량, 복습, 통계에서 빠집니다. 기록은 지워지지 않아서 다시 켜면 이어집니다.</p>${ST.exams.map(rowOf).join('')}
-      <div class="actions er-a"><a class="btn primary" href="#add">시험 추가하기</a><a class="btn" href="#me">내 이력·응시 자격</a><a class="btn" href="#certs">가진 자격증</a><a class="link" href="#start-1">첫 실행 화면 미리 보기</a></div></section>`;
+      <div class="actions er-a"><a class="btn primary" href="#add">시험 추가하기</a><a class="link" href="#start-1">첫 실행 화면 미리 보기</a></div></section>`;
   }
 
   /* ── 시험 추가하기 ── */
@@ -159,7 +167,7 @@ function exams(x) {
     'st-pick'(b) { N.sel = flip(N.sel, b.dataset.c); render(); again(`[data-act=st-pick][data-c="${b.dataset.c}"]`); }, 'st-have'(b) { N.have = flip(N.have, b.dataset.c); render(); again(`[data-act=st-have][data-c="${b.dataset.c}"]`); },
     'st-next'(b) { location.hash = '#start-' + b.dataset.n; }, 'st-x'() { N = null; location.hash = '#prefs'; }, 'st-done'() { N = null; toast('미리 보기라서 저장하지 않았습니다.'); location.hash = '#prefs'; },
   };
-  return { views: { add: vAdd, cert: vCert, certs: vCerts, finish: vFinish, start: vStart, me: vMe }, acts, settingsCard };
+  return { views: { add: vAdd, cert: vCert, certs: vCerts, finish: vFinish, start: vStart, me: vMe }, acts, settingsCard, profileCards };
 }
 exams.core = core;
 if (typeof window !== 'undefined') window.BB_EXAMS = exams;
