@@ -21,6 +21,27 @@ function inl(s) {
   return esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
 }
 const stemHtml = (s) => inl(s).replace(/\n/g, '<br>');
+// 그림: ```fig 캡션 ... ``` 안의 SVG (build.js 가 태그·속성·색 클래스를 검사한다. 여기서는 위험한 것만 한 번 더 막는다)
+const FIG_BAD = /<(?!\/?(svg|g|rect|circle|ellipse|line|polyline|polygon|path|text|tspan)[\s>/])|\son[a-z]+\s*=|href|style\s*=|javascript:|url\((?!#bb-)/i;
+function fig(cap, src) {
+  const s = src.trim();
+  if (!/^<svg\b[\s\S]*<\/svg>$/.test(s) || FIG_BAD.test(s)) return `<pre><code>${esc(s)}</code></pre>`;
+  const vb = s.match(/viewBox=["']\s*-?[\d.]+[\s,]+-?[\d.]+[\s,]+([\d.]+)/);
+  const w = vb ? Math.round(+vb[1]) : 440;
+  const svg = s.replace(/^<svg\b/, `<svg role="img" aria-label="${esc(cap)}" focusable="false" style="max-width:${w}px;min-width:${Math.round(w * 0.72)}px"`);
+  return `<figure class="fig"><div class="fw">${svg}</div>${cap ? `<figcaption>${inl(cap)}</figcaption>` : ''}</figure>`;
+}
+// 그림 화살촉 (본문 SVG 가 url(#bb-...) 로 쓴다). 색은 app.css 가 정한다
+const FIG_DEFS = (() => {
+  const arrow = (id, cls) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0.5L10 5L0 9.5z" class="${cls}"/></marker>`;
+  return `<svg class="fig-defs" aria-hidden="true" focusable="false" width="0" height="0"><defs>${
+    arrow('bb-ar', 'mk-ink') + arrow('bb-ar-p', 'mk-pencil') + arrow('bb-ar-r', 'mk-red') + arrow('bb-ar-b', 'mk-blue') + arrow('bb-ar-g', 'mk-ok')
+  }<marker id="bb-open" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0.5 0.5L9.5 5L0.5 9.5" class="mk-line"/></marker>`
+  + `<marker id="bb-tri" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1L11 6L1 11z" class="mk-hollow"/></marker>`
+  + `<marker id="bb-dia" viewBox="0 0 16 10" refX="15" refY="5" markerWidth="16" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 5L8 1L15 5L8 9z" class="mk-hollow"/></marker>`
+  + `<marker id="bb-dia-f" viewBox="0 0 16 10" refX="15" refY="5" markerWidth="16" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 5L8 1L15 5L8 9z" class="mk-ink mk-edge"/></marker>`
+  + `</defs></svg>`;
+})();
 function md(src) {
   const lines = String(src || '').replace(/\r/g, '').split('\n');
   const out = []; let i = 0;
@@ -40,6 +61,11 @@ function md(src) {
   };
   while (i < lines.length) {
     const l = lines[i];
+    if (/^```fig(\s|$)/.test(l)) {
+      const cap = l.replace(/^```fig\s*/, '').trim(), buf = []; i++;
+      while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+      i++; out.push(fig(cap, buf.join('\n'))); continue;
+    }
     if (/^```/.test(l)) {
       const buf = []; i++;
       while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
@@ -987,6 +1013,7 @@ function loadScripts(files, done) {
   };
   next();
 }
+document.body.insertAdjacentHTML('afterbegin', FIG_DEFS);
 applyTheme();
 $('#theme-btn') && $('#theme-btn').addEventListener('click', () => { setTheme(isDark() ? 'light' : 'dark'); if (route()[0] === 'prefs') render(); });
 try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme); } catch (e) { /* 옛 브라우저 */ }

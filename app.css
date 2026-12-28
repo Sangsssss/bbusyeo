@@ -19,7 +19,7 @@
   color-scheme: light;
   --desk: #e9eaee; --paper: #ffffff; --ink: #1b1c20; --pencil: #676a73; --rule: #e2e3e8; --soft: #f3f4f6;
   --omr: #d3263e; --omr-tint: #fcebed; --blue: #2348b5; --marker: #ffe86b; --marker-soft: #fff7c9;
-  --ok: #19794b; --ok-tint: #e8f4ed; --no: #c8253b; --no-tint: #fcebed; --code: #f4f4f6;
+  --ok: #19794b; --ok-tint: #e8f4ed; --no: #c8253b; --no-tint: #fcebed; --code: #f4f4f6; --blue-tint: #e9eefb;
   --sans: "Plex KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   --serif: "Batang KR", "AppleMyungjo", "Batang", "Plex KR", serif;
   --pen: "Pen KR", "Plex KR", cursive;
@@ -32,14 +32,14 @@
   :root:not([data-theme="light"]) { color-scheme: dark;
     --desk: #0e0f12; --paper: #17181c; --ink: #ebe9e4; --pencil: #9c9ea6; --rule: #2b2d34; --soft: #1f2026;
     --omr: #ff5d72; --omr-tint: #3a1c22; --blue: #93a9ff; --marker: rgba(255, 214, 40, 0.34); --marker-soft: rgba(255, 214, 40, 0.12);
-    --ok: #5ccb97; --ok-tint: #142a1f; --no: #ff6b7d; --no-tint: #351a1f; --code: #202128;
+    --ok: #5ccb97; --ok-tint: #142a1f; --no: #ff6b7d; --no-tint: #351a1f; --code: #202128; --blue-tint: #1d2541;
   }
 }
 /* claude.ai 뷰어가 정해 주는 테마 · 앱의 화면 모드 */
 :root[data-theme="dark"] { color-scheme: dark;
   --desk: #0e0f12; --paper: #17181c; --ink: #ebe9e4; --pencil: #9c9ea6; --rule: #2b2d34; --soft: #1f2026;
   --omr: #ff5d72; --omr-tint: #3a1c22; --blue: #93a9ff; --marker: rgba(255, 214, 40, 0.34); --marker-soft: rgba(255, 214, 40, 0.12);
-  --ok: #5ccb97; --ok-tint: #142a1f; --no: #ff6b7d; --no-tint: #351a1f; --code: #202128;
+  --ok: #5ccb97; --ok-tint: #142a1f; --no: #ff6b7d; --no-tint: #351a1f; --code: #202128; --blue-tint: #1d2541;
 }
 :root[data-theme="light"] { color-scheme: light; }
 
@@ -200,6 +200,32 @@ ul.plain { padding-left: 20px; margin: 0 0 14px; }
 .prose table { font-family: var(--sans); }
 .prose b { font-weight: 700; }
 .note { margin: 0 0 16px; padding: 12px 16px; background: var(--marker-soft); border-radius: 6px; font-size: 16px; }
+/* ───── 그림 (개념 본문 SVG 도식). 색은 아래 클래스로만 칠해서 밝은/어두운 화면을 함께 따른다 ───── */
+.fig-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.fig { margin: 6px 0 24px; }
+.fig .fw { overflow-x: auto; overflow-y: hidden; }
+.fig svg { display: block; width: 100%; height: auto; margin: 0 auto; overflow: visible; font-family: var(--sans); }
+.fig figcaption { margin-top: 8px; text-align: center; font: 400 13.5px/1.5 var(--sans); color: var(--pencil); text-wrap: balance; }
+.fig svg :is(rect, circle, ellipse, line, polyline, polygon, path) { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.fig svg text { fill: var(--ink); stroke: none; font-size: 14px; text-anchor: middle; dominant-baseline: central; }
+.fig svg .f-paper { fill: var(--paper); } .fig svg .f-soft { fill: var(--soft); } .fig svg .f-rule { fill: var(--rule); }
+.fig svg .f-mark { fill: var(--marker-soft); } .fig svg .f-hl { fill: var(--marker); }
+.fig svg .f-red { fill: var(--omr-tint); } .fig svg .f-blue { fill: var(--blue-tint); } .fig svg .f-ok { fill: var(--ok-tint); }
+.fig svg .f-ink { fill: var(--ink); } .fig svg .f-pencil { fill: var(--pencil); }
+.fig svg .f-redk { fill: var(--omr); } .fig svg .f-bluek { fill: var(--blue); } .fig svg .f-okk { fill: var(--ok); }
+.fig svg .s-pencil { stroke: var(--pencil); } .fig svg .s-rule { stroke: var(--rule); } .fig svg .s-red { stroke: var(--omr); }
+.fig svg .s-blue { stroke: var(--blue); } .fig svg .s-ok { stroke: var(--ok); } .fig svg .s-none { stroke: none; }
+.fig svg .w1 { stroke-width: 1; } .fig svg .w2 { stroke-width: 2.25; } .fig svg .w3 { stroke-width: 3; }
+.fig svg .dash { stroke-dasharray: 5 4; } .fig svg .dot { stroke-dasharray: 1.5 3.5; }
+.fig svg .t-pencil { fill: var(--pencil); } .fig svg .t-red { fill: var(--omr); } .fig svg .t-blue { fill: var(--blue); } .fig svg .t-ok { fill: var(--ok); }
+.fig svg .t-paper { fill: var(--paper); }
+.fig svg .t-sm { font-size: 12px; } .fig svg .t-lg { font-size: 16px; } .fig svg .t-b { font-weight: 600; }
+.fig svg .t-mono { font-family: var(--mono); } .fig svg .t-l { text-anchor: start; } .fig svg .t-r { text-anchor: end; }
+.fig-defs .mk-ink { fill: var(--ink); stroke: none; } .fig-defs .mk-pencil { fill: var(--pencil); stroke: none; } .fig-defs .mk-red { fill: var(--omr); stroke: none; }
+.fig-defs .mk-blue { fill: var(--blue); stroke: none; } .fig-defs .mk-ok { fill: var(--ok); stroke: none; }
+.fig-defs .mk-line { fill: none; stroke: var(--ink); stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round; }
+.fig-defs .mk-hollow { fill: var(--paper); stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+.fig-defs .mk-edge { stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
 /* 시험 포인트: 파란 볼펜 밑줄 */
 .keys { margin: 34px 0 18px; padding-top: 20px; border-top: 1.5px solid var(--ink); }
 .keys h3 { margin: 0 0 12px; }
