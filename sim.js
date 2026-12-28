@@ -294,7 +294,7 @@ function sched(el, S, opt) {
 const SIMS = { cpu, sched };
 const keep = {}; // 동기화로 화면이 다시 그려져도 하던 단계를 잇는다
 const api = {
-  names: Object.keys(SIMS), schedule, cpuTrace, PROG, DATA,
+  names: Object.keys(SIMS), sims: SIMS, kit: { esc, r2, bar, quizBox, askBox, verdict, drive }, schedule, cpuTrace, PROG, DATA,
   mount(root, key) {
     root.querySelectorAll('.sim[data-sim]').forEach((el, i) => {
       const f = SIMS[el.dataset.sim]; if (!f) return;
