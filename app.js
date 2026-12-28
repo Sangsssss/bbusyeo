@@ -66,6 +66,11 @@ function md(src) {
       while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
       i++; out.push(fig(cap, buf.join('\n'))); continue;
     }
+    if (/^```sim\s/.test(l)) { // 움직이는 시뮬레이션 (sim.js 가 채운다)
+      const name = l.replace(/^```sim\s+/, '').trim(), buf = []; i++;
+      while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+      i++; if (window.BB_SIM) out.push(`<div class="sim" data-sim="${esc(name)}" data-p="${esc(buf.join(' '))}"></div>`); continue;
+    }
     if (/^```/.test(l)) {
       const buf = []; i++;
       while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
@@ -652,6 +657,7 @@ function vConcept(id) {
       <button class="btn primary big" data-act="concept-quiz" data-c="${id}">${rec?.done ? '문제 다시 풀기' : '문제 풀기'} (${c.qids.length}문제)</button></div>
     <div class="pn">${prev ? `<a href="#concept-${prev}">← ${esc(CON[prev].title)}</a>` : '<span></span>'}${next ? `<a href="#concept-${next}">${esc(CON[next].title)} →</a>` : '<span></span>'}</div>
   </article>`;
+  if (window.BB_SIM) window.BB_SIM.mount(view, id);
 }
 
 /* ───────── 화면: 문제 풀이 ───────── */
@@ -1019,6 +1025,11 @@ $('#theme-btn') && $('#theme-btn').addEventListener('click', () => { setTheme(is
 try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme); } catch (e) { /* 옛 브라우저 */ }
 view.innerHTML = '<div class="empty">불러오는 중...</div>';
 if ('serviceWorker' in navigator && !inArtifact() && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  // 새 버전을 받으면 한 번 새로고침해 바로 보이게 한다 (문제 풀이 중이면 다음에 열 때 반영)
+  if (navigator.serviceWorker.controller) {
+    let once = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (once || ['quiz', 'result', 'prefs'].includes(route()[0])) return; once = true; location.reload(); });
+  }
   navigator.serviceWorker.register('sw.js').catch(() => { /* 설치형 기능 없이도 동작 */ });
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { /* 무시 */ } // 저장 공간이 부족해도 기록을 지우지 않게 요청
 }
