@@ -1,23 +1,10 @@
-/* 시험 고르기: 켜고 끄기, 시험 추가하기, 시험을 마쳤을 때, 첫 실행 화면(미리 보기).
-   CERTS 는 화면을 보여 주기 위한 예시 목록이다. parts 의 ex 가 있는 것만 앱에 내용이 있다. */
+/* 시험 고르기: 켜고 끄기, 시험 추가하기, 응시 자격 안내, 시험을 마쳤을 때, 첫 실행 화면(미리 보기).
+   시험 목록과 자격 규칙은 certs.js 에 있다. parts 의 ex 가 있는 것만 앱에 공부할 내용이 있다. */
 (() => {
 'use strict';
-const CERTS = [
-  { id: 'gisa', t: '정보처리기사', a: '정처기', org: '한국산업인력공단', cat: '개발', hot: 1, elig: 1, parts: [['필기', 'gisa-w'], ['실기', 'gisa-p']], tags: ['소프트웨어 설계', '데이터베이스', 'SQL', '프로그래밍', '네트워크', '운영체제', '정보보안'], d: '개발 직군에서 가장 널리 준비하는 국가기술자격이다. 설계부터 데이터베이스, 프로그래밍, 보안까지 넓게 다룬다.' },
-  { id: 'comm', t: '정보통신기능사', a: '정통', org: '한국방송통신전파진흥원', cat: '통신', parts: [['필기', 'comm-w'], ['실기', 'comm-p']], tags: ['네트워크', '통신 이론', '통신 설비', '논리 회로'], d: '통신 신호와 네트워크, 통신 설비의 기초를 다룬다. 실기는 케이블 제작과 광케이블 측정 같은 작업형이다.' },
-  { id: 'sqld', t: 'SQLD', a: 'SQLD', org: '한국데이터산업진흥원', cat: '데이터', hot: 2, parts: [['시험', 'sqld']], tags: ['SQL', '데이터 모델링', '데이터베이스'], d: '데이터 모델링과 SQL 활용 능력을 객관식으로 확인한다. 시험이 한 번이라 짧게 준비하기 좋다.' },
-  { id: 'adsp', t: 'ADsP', a: 'ADsP', org: '한국데이터산업진흥원', cat: '데이터', hot: 3, parts: [['시험']], tags: ['데이터 분석', '통계'], d: '데이터 이해, 분석 기획, 데이터 분석을 다루는 입문 자격이다.' },
-  { id: 'com1', t: '컴퓨터활용능력 1급', a: '컴활', org: '대한상공회의소', cat: '사무', hot: 4, parts: [['필기'], ['실기']], tags: ['스프레드시트', '데이터베이스', '컴퓨터 일반'], d: '스프레드시트와 데이터베이스 프로그램 활용을 다룬다.' },
-  { id: 'bigdata', t: '빅데이터분석기사', a: '빅분', org: '한국데이터산업진흥원', cat: '데이터', hot: 5, elig: 1, parts: [['필기'], ['실기']], tags: ['데이터 분석', '통계', '프로그래밍', '데이터베이스'], d: '분석 기획부터 모델링, 결과 해석까지 다룬다. 실기에서는 코드로 직접 분석한다.' },
-  { id: 'sec', t: '정보보안기사', a: '보안', org: '한국방송통신전파진흥원', cat: '보안', hot: 6, elig: 1, parts: [['필기'], ['실기']], tags: ['정보보안', '네트워크', '운영체제', '보안 법규'], d: '시스템, 네트워크, 애플리케이션 보안과 관련 법규를 다룬다.' },
-  { id: 'net2', t: '네트워크관리사 2급', a: '네관', org: '한국정보통신자격협회', cat: '통신', hot: 7, parts: [['필기'], ['실기']], tags: ['네트워크', '운영체제'], d: 'TCP/IP와 라우터·서버 설정을 다룬다. 실기에서 직접 설정해 본다.' },
-  { id: 'linux2', t: '리눅스마스터 2급', a: '리눅', org: '한국정보통신진흥협회', cat: '운영', hot: 8, parts: [['1차'], ['2차']], tags: ['운영체제', '리눅스'], d: '리눅스 기본 명령과 활용을 다룬다.' },
-  { id: 'sqlp', t: 'SQLP', a: 'SQLP', org: '한국데이터산업진흥원', cat: '데이터', elig: 1, parts: [['시험']], tags: ['SQL', '데이터 모델링', '데이터베이스', 'SQL 튜닝'], next: 'sqld', d: 'SQLD 과목에 SQL 튜닝을 더한 전문가 자격이다.' },
-  { id: 'commgi', t: '정보통신기사', a: '정통기', org: '한국방송통신전파진흥원', cat: '통신', elig: 1, parts: [['필기'], ['실기']], tags: ['네트워크', '통신 이론', '통신 설비', '정보보안'], next: 'comm', d: '통신 시스템과 네트워크 설계·운용을 더 깊게 다룬다.' },
-  { id: 'radio', t: '무선설비기능사', a: '무선', org: '한국방송통신전파진흥원', cat: '통신', parts: [['필기'], ['실기']], tags: ['통신 이론', '통신 설비', '논리 회로'], d: '무선 통신 이론과 무선 설비의 측정·운용을 다룬다.' },
-  { id: 'gisan', t: '정보처리산업기사', a: '정처산', org: '한국산업인력공단', cat: '개발', elig: 1, parts: [['필기'], ['실기']], tags: ['데이터베이스', 'SQL', '프로그래밍', '네트워크', '운영체제'], d: '정보처리기사와 분야가 비슷하고 범위가 더 좁다.' },
-  { id: 'hist', t: '한국사능력검정시험', a: '한국사', org: '국사편찬위원회', cat: '공통', hot: 9, parts: [['시험']], tags: ['한국사'], d: '채용과 승진에서 두루 쓰이는 시험이다. 점수에 따라 급수가 정해진다.' },
-];
+const C0 = typeof window !== 'undefined' ? window.BB_CERTS : require('./certs.js');
+if (!C0) return;
+const { CERTS, EDU, WORK, RULES, judge, yr } = C0;
 const byId = Object.fromEntries(CERTS.map((c) => [c.id, c]));
 const certOf = (exId) => CERTS.find((c) => c.parts.some((p) => p[1] === exId));
 const ready = (c) => c.parts.every((p) => p[1]);
@@ -28,6 +15,8 @@ function match(from, skip) {
     return { c, same, up, near: best?.f, s: same.length / Math.sqrt(c.tags.length) + (up ? 2 : 0) };
   }).filter((m) => m.same.length).sort((a, b) => b.s - a.s);
 }
+const HOT = CERTS.filter((c) => c.n).sort((a, b) => b.n - a.n);
+const people = (n) => (n >= 1e4 ? `${Math.round(n / 1e4)}만` : `${Math.round(n / 1e3)}천`);
 const core = { CERTS, match, certOf };
 
 function exams(x) {
@@ -38,7 +27,11 @@ function exams(x) {
   const partLine = (c) => `${c.org} · ${c.parts.map((p) => p[0]).join(' + ')}`;
   const tile = (c) => `<span class="ct-i" aria-hidden="true">${esc(c.a)}</span>`;
   const badge = (c) => (onCerts().includes(c) ? '<span class="ct-b on">공부 중</span>' : held().includes(c.id) ? '<span class="ct-b">취득</span>' : ready(c) ? '<span class="ct-b go">바로 시작</span>' : wish().includes(c.id) ? '<span class="ct-b">관심 등록됨</span>' : '<span class="ct-b no">준비 중</span>');
-  const row = (c, why) => `<a class="ct" href="#cert-${c.id}">${tile(c)}<span class="ct-m"><b>${esc(c.t)}</b><span class="dim">${esc(partLine(c))}</span>${why ? `<span class="ct-w">${why}</span>` : ''}</span>${badge(c)}</a>`;
+  /* 응시 자격 */
+  const me = () => ({ ...(S().me || {}), certs: held() }), hasMe = () => { const m = S().me || {}; return !!(m.edu || m.credit || m.work?.length || m.other?.length); };
+  const ELT = { free: '제한 없음', ok: '응시 가능해 보임', check: '확인 필요', near: '조금 부족', ask: '이력을 넣으면 확인', unknown: '기준 미확인' };
+  const elig = (c) => judge(c, me()), eb = (c) => { const s = elig(c).st; return s === 'free' || s === 'ask' || s === 'unknown' ? '' : `<span class="el ${s}">${ELT[s]}</span>`; };
+  const row = (c, why) => `<a class="ct" href="#cert-${c.id}">${tile(c)}<span class="ct-m"><b>${esc(c.t)}</b><span class="dim">${esc(partLine(c))}</span>${why ? `<span class="ct-w">${why}</span>` : ''}${eb(c)}</span>${badge(c)}</a>`;
   const tagRow = (c, same) => `<div class="tags">${c.tags.map((t) => `<span class="${same.includes(t) ? 'same' : ''}">${esc(t)}</span>`).join('')}</div>`;
   const top = (t, d, back) => `<header class="top">${back ? `<div class="crumb"><a href="${back[0]}">${back[1]}</a></div>` : ''}<h1>${t}</h1>${d ? `<div class="dim">${d}</div>` : ''}</header>`;
   const joinTags = (a) => a.slice(0, 3).join(', ');
@@ -51,24 +44,25 @@ function exams(x) {
         ${on ? `<div class="drow-f"><label>공부 시작일<input type="date" data-set="start" data-ex="${ex.id}" value="${examStart(ex)}"></label><label>시험일<input type="date" data-set="date" data-ex="${ex.id}" value="${examDate(ex)}"></label><a class="link" href="#finish-${ex.id}">시험 봤어요</a></div><div class="dim er-n">${esc(ex.dateNote || '')}</div>` : ''}</div>`;
     };
     return `<section class="card"><h2>내 시험</h2><p class="dim">끈 시험은 오늘 분량, 복습, 통계에서 빠집니다. 기록은 지워지지 않아서 다시 켜면 이어집니다.</p>${ST.exams.map(rowOf).join('')}
-      <div class="actions er-a"><a class="btn primary" href="#add">시험 추가하기</a><a class="btn" href="#certs">가진 자격증</a><a class="link" href="#start-1">첫 실행 화면 미리 보기</a></div></section>`;
+      <div class="actions er-a"><a class="btn primary" href="#add">시험 추가하기</a><a class="btn" href="#me">내 이력·응시 자격</a><a class="btn" href="#certs">가진 자격증</a><a class="link" href="#start-1">첫 실행 화면 미리 보기</a></div></section>`;
   }
 
   /* ── 시험 추가하기 ── */
-  let cat = '전체';
+  let cat = '전체', only = false;
   function vAdd() {
     const mine = onCerts(), have = held().map((id) => byId[id]).filter(Boolean), skip = [...mine.map((c) => c.id), ...held()];
-    const a = match(mine, skip).slice(0, 4), b = match(have, skip).slice(0, 3), hot = CERTS.filter((c) => c.hot).sort((p, q) => p.hot - q.hot);
+    const a = match(mine, skip).slice(0, 4), b = match(have, skip).slice(0, 3), hot = HOT.slice(0, 12);
     const why = (m) => (m.up ? `${esc(m.up.t)} 다음 단계로 이어집니다` : `${esc(m.near.t)}와 겹치는 분야: ${esc(joinTags(m.same))}`);
-    const list = (q) => { const k = q.trim().toLowerCase().replace(/\s/g, ''); return CERTS.filter((c) => (cat === '전체' || c.cat === cat) && (!k || [c.t, c.a, c.org, ...c.tags].some((s) => s.toLowerCase().replace(/\s/g, '').includes(k)))); };
+    const list = (q) => { const k = q.trim().toLowerCase().replace(/\s/g, ''); return CERTS.filter((c) => (cat === '전체' || c.cat === cat) && (!only || ['free', 'ok'].includes(elig(c).st)) && (!k || [c.t, c.a, c.org, ...c.tags].some((s) => s.toLowerCase().replace(/\s/g, '').includes(k)))); };
     view.innerHTML = top('시험 추가하기', '지금 공부와 이어지는 시험을 찾아보세요.', ['#prefs', '설정']) + `
       ${a.length ? `<section class="pick"><h2>지금 보는 시험과 함께 보면 좋은 시험</h2><p class="dim">${mine.map((c) => esc(c.t)).join(', ')} 기준, 겹치는 분야가 많은 순서입니다.</p><a class="lead-c" href="#cert-${a[0].c.id}">${tile(a[0].c)}<div><b>${esc(a[0].c.t)}</b><p>${why(a[0])}</p>${tagRow(a[0].c, a[0].same)}</div>${badge(a[0].c)}</a>${a.slice(1).map((m) => row(m.c, why(m))).join('')}</section>` : ''}
       <section class="pick"><h2>가진 자격증과 궁합이 좋은 시험</h2>${have.length ? `<p class="dim">${have.map((c) => esc(c.t)).join(', ')} 기준 · <a href="#certs">바꾸기</a></p>${b.length ? b.map((m) => row(m.c, why(m))).join('') : '<p>겹치는 분야가 있는 시험을 찾지 못했습니다.</p>'}` : '<p>가진 자격증을 알려 주면 이어서 보기 좋은 시험을 골라 드립니다.</p><a class="btn" href="#certs">가진 자격증 고르기</a>'}</section>
-      <section class="pick"><h2>많이 찾는 시험</h2><div class="hot">${hot.map((c) => `<a href="#cert-${c.id}">${tile(c)}<b>${esc(c.t)}</b>${badge(c)}</a>`).join('')}</div></section>
-      <section class="pick"><h2>전체 시험</h2><input type="search" class="sbox" id="add-q" placeholder="시험 이름이나 분야로 찾기" aria-label="시험 찾기"><div class="exsel">${['전체', ...new Set(CERTS.map((c) => c.cat))].map((k) => `<button type="button" class="${k === cat ? 'on' : ''}" data-act="add-cat" data-c="${k}">${k}</button>`).join('')}</div><div id="add-l"></div></section>
-      <p class="dim">시험 목록과 추천은 화면을 보여 주기 위한 예시입니다. '많이 찾는 시험'은 응시자 수로 매긴 순위가 아닙니다.</p>`;
-    const inp = $('#add-q'), show = () => { const l = list(inp.value); $('#add-l').innerHTML = l.length ? l.map((c) => row(c)).join('') : '<p>찾는 시험이 없습니다.</p>'; };
-    inp.oninput = show; show();
+      <section class="pick"><h2>많이 보는 국가기술자격</h2><p class="dim">2025년 필기와 실기 접수를 더한 인원입니다.</p><div class="hot">${hot.map((c, n) => `<a href="#cert-${c.id}"><span class="hn">${n + 1}</span><b>${esc(c.t)}</b><span class="dim">접수 ${people(c.n)} 명</span></a>`).join('')}</div></section>
+      <section class="pick"><h2>국가기술자격이 아닌 시험</h2><p class="dim">응시 인원을 확인하지 못해 순위 없이 보여 줍니다.</p><div class="nl">${CERTS.filter((c) => !c.nat).map((c) => `<a href="#cert-${c.id}">${esc(c.t)}</a>`).join('')}</div></section>
+      <section class="pick"><h2>전체 시험</h2><input type="search" class="sbox" id="add-q" placeholder="시험 이름이나 분야로 찾기" aria-label="시험 찾기"><div class="exsel">${['전체', ...new Set(CERTS.map((c) => c.cat))].map((k) => `<button type="button" class="${k === cat ? 'on' : ''}" data-act="add-cat" data-c="${k}">${k}</button>`).join('')}</div><label class="sim-chk"><input type="checkbox" id="add-only" ${only ? 'checked' : ''}> 지금 볼 수 있어 보이는 시험만</label><div id="add-l"></div></section>
+      <p class="dim">국가기술자격 540개 가운데 많이 보는 종목과 IT 관련 종목만 넣었습니다. 추천은 다루는 분야가 겹치는 정도로 계산합니다. 접수 인원 출처: 2026 국가기술자격통계연보.</p>`;
+    let more = 12; const inp = $('#add-q'), show = () => { const l = list(inp.value); $('#add-l').innerHTML = l.length ? `<p class="dim">${l.length}개</p>${l.slice(0, more).map((c) => row(c)).join('')}${l.length > more ? '<button type="button" class="btn" id="add-m">더 보기</button>' : ''}` : '<p>조건에 맞는 시험이 없습니다.</p>'; const b = $('#add-m'); if (b) b.onclick = () => { more = 999; show(); }; };
+    inp.oninput = show; $('#add-only').onchange = (e) => { only = e.target.checked; show(); }; show();
   }
 
   /* ── 시험 하나 ── */
@@ -76,17 +70,44 @@ function exams(x) {
     const c = byId[id]; if (!c) { location.hash = '#add'; return; }
     const from = [...onCerts(), ...held().map((h) => byId[h]).filter(Boolean)].filter((f) => f !== c), m = match(from, []).find((k) => k.c === c), same = m ? m.same : [], on = onCerts().includes(c), has = held().includes(id), rd = ready(c);
     const pairs = match([c], [c.id, ...held()]).slice(0, 3);
-    view.innerHTML = top(esc(c.t), esc(partLine(c)), ['#add', '시험 추가하기']) + `<p class="cd">${esc(c.d)}</p>
+    const e = elig(c), rt = e.routes.filter((k) => k.st !== 'no'), need = c.nat && RULES[c.g] || c.rule;
+    view.innerHTML = top(esc(c.t), esc(partLine(c)) + (c.nat ? ` · 국가기술자격${RULES[c.g] || c.g === '기능사' ? ` ${c.g}` : ''}` : ''), ['#add', '시험 추가하기']) + `${c.n ? `<p>2025년 접수 약 <b>${people(c.n)}</b> 명</p>` : ''}
+      <section class="eg ${e.st}"><h2>응시 자격 <span class="el ${e.st}">${ELT[e.st]}</span></h2><p>${esc(e.why)}</p>${need && rt.length && e.st !== 'ask' ? `<ul class="rt">${rt.slice(0, 4).map((k) => `<li class="${k.st}"><b>${esc(k.t)}</b><span>${k.st === 'ok' ? '맞아 보임' : k.st === 'check' ? '확인 필요' : k.credit ? `${k.credit}학점 부족` : `${yr(k.lack)} 부족`}</span></li>`).join('')}</ul>` : ''}
+        ${need ? `<div class="actions"><a class="btn ${e.st === 'ask' ? 'primary' : ''}" href="#me">${hasMe() ? '내 이력 고치기' : '내 이력 넣기'}</a>${c.nat && c.id !== 'bigdata' ? '<a class="btn" href="https://www.q-net.or.kr/" target="_blank" rel="noopener">큐넷에서 자가진단</a>' : ''}</div>` : ''}
+        ${c.nat && RULES[c.g] ? `<details class="fold"><summary>${c.g} 응시 자격 전체 보기</summary><p class="dim">아래 가운데 하나만 맞으면 됩니다.${c.rel === '*' ? ' 이 시험은 학과 제한이 없습니다.' : c.rel && c.rel !== '?' ? ` 관련 학과 예: ${esc(c.rel)}.` : ''}</p><ol>${RULES[c.g].map((k) => `<li>${k}</li>`).join('')}</ol></details>` : ''}
+        ${need ? '<p class="dim">2027년 1월 1일 시행 기준으로 어림한 안내입니다. 최종 판단은 시행 기관이 서류를 보고 합니다. 접수 전에 꼭 확인하세요.</p>' : ''}</section>
       <section class="pick"><h2>${from.length ? '이미 공부한 분야와 겹치는 정도' : '다루는 분야'}</h2>${from.length ? `<p><b class="big">${same.length}</b> / ${c.tags.length}개 분야가 겹칩니다.${same.length ? '' : ' 새로 시작하는 분야입니다.'}</p>` : ''}${tagRow(c, same)}${from.length ? '<p class="dim">색칠한 분야가 겹치는 부분입니다.</p>' : ''}</section>
-      <section class="pick"><h2>시험 구성</h2>${c.parts.map((p, i) => `<div class="cp"><span>${i + 1}</span><b>${p[0]}</b><span class="dim">${EX[p[1]] ? `개념 ${EX[p[1]].readyIds.length}개 · ${dday(examDate(EX[p[1]]))}` : '내용 준비 중'}</span></div>`).join('')}${c.elig ? '<p class="dim">응시 자격이 정해진 시험입니다. 접수 전에 시행 기관에서 확인하세요.</p>' : ''}</section>
+      <section class="pick"><h2>시험 구성</h2>${c.parts.map((p, i) => `<div class="cp"><span>${i + 1}</span><b>${p[0]}</b><span class="dim">${EX[p[1]] ? `개념 ${EX[p[1]].readyIds.length}개 · ${dday(examDate(EX[p[1]]))}` : '내용 준비 중'}</span></div>`).join('')}</section>
       <div class="actions">${rd ? (on ? '<a class="btn primary" href="#today">공부하러 가기</a>' : `<button class="btn primary big" data-act="cert-on" data-c="${id}">이 시험 시작하기</button>`) : `<button class="btn primary big" data-act="cert-wish" data-c="${id}">${wish().includes(id) ? '관심 등록 취소' : '관심 시험으로 등록'}</button>`}<button class="btn" data-act="cert-have" data-c="${id}">${has ? '가진 자격증에서 빼기' : '이미 땄어요'}</button></div>
       ${rd ? '' : '<p class="dim">아직 이 앱에 공부할 내용이 없습니다. 관심 시험으로 표시만 해 둡니다.</p>'}
       ${pairs.length ? `<section class="pick"><h2>함께 보면 좋은 시험</h2>${pairs.map((p) => row(p.c, `겹치는 분야: ${esc(joinTags(p.same))}`)).join('')}</section>` : ''}`;
   }
 
   /* ── 가진 자격증 ── */
-  const chips = (sel, act) => `<div class="chips">${CERTS.map((c) => `<button type="button" class="${sel.includes(c.id) ? 'on' : ''}" aria-pressed="${sel.includes(c.id)}" data-act="${act}" data-c="${c.id}">${esc(c.t)}</button>`).join('')}</div>`;
-  function vCerts() { view.innerHTML = top('가진 자격증', '고르면 바로 저장됩니다. 시험을 추천할 때 씁니다.', ['#prefs', '설정']) + chips(held(), 'cert-have') + '<div class="actions" style="margin-top:22px"><a class="btn primary" href="#add">어울리는 시험 보기</a></div>'; }
+  const chips = (sel, act) => [...new Set(CERTS.map((c) => c.cat))].map((k) => `<h3 class="ck-h">${k}</h3><div class="chips">${CERTS.filter((c) => c.cat === k).map((c) => `<button type="button" class="${sel.includes(c.id) ? 'on' : ''}" aria-pressed="${sel.includes(c.id)}" data-act="${act}" data-c="${c.id}">${esc(c.t)}</button>`).join('')}</div>`).join('');
+  function vCerts() { view.innerHTML = top('가진 자격증', '고르면 바로 저장됩니다. 시험 추천과 응시 자격 안내에 씁니다.', ['#prefs', '설정']) + chips(held(), 'cert-have') + '<div class="actions" style="margin-top:22px"><a class="btn primary" href="#add">어울리는 시험 보기</a></div>'; }
+
+  /* ── 내 이력 ── */
+  const opt = (l, v) => l.map(([k, n]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${n}</option>`).join('');
+  function vMe() {
+    const m = S().me || {}, w = m.work || [], o = m.other || [], nat = CERTS.filter((c) => c.nat && RULES[c.g] || c.rule), g = { ok: [], check: [], near: [] };
+    if (hasMe() || held().length) nat.forEach((c) => { const e = elig(c); if (g[e.st]) g[e.st].push([c, e]); });
+    const sec = (k, t, n) => (g[k].length ? `<section class="pick"><h2><span class="el ${k}">${t}</span> ${g[k].length}개</h2>${g[k].slice(0, n).map(([c, e]) => `<a class="ct" href="#cert-${c.id}">${tile(c)}<span class="ct-m"><b>${esc(c.t)}</b><span class="ct-w">${esc(e.why)}</span></span></a>`).join('')}${g[k].length > n ? `<details class="fold"><summary>${g[k].length - n}개 더 보기</summary>${g[k].slice(n).map(([c]) => `<a class="ct" href="#cert-${c.id}">${tile(c)}<span class="ct-m"><b>${esc(c.t)}</b></span></a>`).join('')}</details>` : ''}</section>` : '');
+    view.innerHTML = top('내 이력과 응시 자격', '기사·산업기사처럼 자격 조건이 있는 시험을 볼 수 있는지 어림합니다.', ['#prefs', '설정']) + `
+      <div class="mf"><label>학력<select data-me="edu">${opt(EDU, m.edu || '')}</select></label><label>학과<input type="text" data-me="major" value="${esc(m.major || '')}" placeholder="예: 전자공학과" autocomplete="off"></label><label>학점은행제 학점 (있으면)<input type="number" inputmode="numeric" min="0" max="200" data-me="credit" value="${m.credit || ''}"></label></div>
+      <h2>일한 경력</h2>${w.map((k, i) => `<div class="mw"><label>분야<select data-w="${i}" data-k="f">${opt(WORK, k.f)}</select></label><label>년<input type="number" inputmode="numeric" min="0" max="50" data-w="${i}" data-k="yy" value="${Math.floor(k.y)}"></label><label>개월<input type="number" inputmode="numeric" min="0" max="11" data-w="${i}" data-k="mm" value="${Math.round((k.y % 1) * 12)}"></label><button type="button" class="link" data-act="me-wdel" data-i="${i}">빼기</button></div>`).join('')}<button type="button" class="btn" data-act="me-wadd">경력 추가</button>
+      <h2>가진 자격증</h2><p>${held().map((h) => byId[h]).filter(Boolean).map((c) => esc(c.t)).join(', ') || '없음'} · <a href="#certs">고르기</a></p>${o.map((k, i) => `<div class="mw"><label>등급<select data-o="${i}" data-k="g">${opt([['기능사', '기능사'], ['산업기사', '산업기사'], ['기사', '기사 이상']], k.g)}</select></label><label>분야<select data-o="${i}" data-k="f">${opt(WORK, k.f)}</select></label><button type="button" class="link" data-act="me-odel" data-i="${i}">빼기</button></div>`).join('')}<button type="button" class="link" data-act="me-oadd">목록에 없는 국가기술자격 추가</button>
+      <p class="dim" style="margin-top:22px">학교와 회사 이름은 판정에 필요하지 않아 묻지 않습니다. 넣은 내용은 학습 기록과 같은 곳에 저장됩니다.</p>
+      <div id="me-r">${sec('ok', '응시 가능해 보임', 6) + sec('check', '확인 필요', 6) + sec('near', '조금 부족', 4) || '<p>학력이나 경력을 넣으면 결과가 여기에 나옵니다.</p>'}</div>
+      <p class="dim">국가기술자격법 시행령 별표 4의2(2027.1.1 시행)와 큐넷 안내를 기준으로 어림합니다. 경력과 학과를 인정하는지는 시행 기관이 서류를 보고 정하므로, 접수 전에 <a href="https://www.q-net.or.kr/" target="_blank" rel="noopener">큐넷</a>에서 응시자격 자가진단을 하세요. 기능사와 컴퓨터활용능력 같은 시험은 제한이 없어 여기에 나오지 않습니다.</p>`;
+    view.onchange = (e) => {
+      const d = e.target.dataset, M = S().me || (S().me = {}), v = e.target.value;
+      if (d.me) M[d.me] = d.me === 'credit' ? Math.min(200, Math.max(0, Math.round(+v) || 0)) : v.trim().slice(0, 40);
+      else if (d.w) { const k = M.work[+d.w]; if (d.k === 'f') k.f = v; else { const n = Math.max(0, Math.round(+v) || 0); k.y = d.k === 'yy' ? Math.min(50, n) + (k.y % 1) : Math.floor(k.y) + Math.min(11, n) / 12; } }
+      else if (d.o) M.other[+d.o][d.k] = v; else return;
+      commit(); const y = window.scrollY, s = Object.entries(d).map(([a, b]) => `[data-${a}="${b}"]`).join(''); vMe(); window.scrollTo(0, y); again(s);
+    };
+  }
 
   /* ── 시험 봤어요 ── */
   function vFinish(id) {
@@ -111,7 +132,7 @@ function exams(x) {
     const st = Math.min(4, Math.max(1, +arg || 1)); N = N || fresh(); if (st > 1 && !N.sel.length) { location.hash = '#start-1'; return; }
     const exs = N.sel.flatMap((id) => byId[id].parts.map((p) => EX[p[1]])).filter(Boolean), dt = (ex) => N.date[ex.id] || examDate(ex);
     const step = {
-      1: () => `<h1>어떤 시험을 준비하나요?</h1><p>여러 개를 골라도 됩니다. 나중에 바꿀 수 있어요.</p><div class="st-g">${CERTS.filter(ready).map((c) => `<button type="button" class="st-c ${N.sel.includes(c.id) ? 'on' : ''}" aria-pressed="${N.sel.includes(c.id)}" data-act="st-pick" data-c="${c.id}">${tile(c)}<b>${esc(c.t)}</b><span class="dim">${esc(c.parts.map((p) => p[0]).join(' + '))} · 개념 ${c.parts.reduce((n, p) => n + EX[p[1]].readyIds.length, 0)}개</span></button>`).join('')}</div><h2>준비 중인 시험</h2><div class="hot">${CERTS.filter((c) => !ready(c) && c.hot).map((c) => `<span>${tile(c)}<b>${esc(c.t)}</b><span class="ct-b no">준비 중</span></span>`).join('')}</div>`,
+      1: () => `<h1>어떤 시험을 준비하나요?</h1><p>여러 개를 골라도 됩니다. 나중에 바꿀 수 있어요.</p><div class="st-g">${CERTS.filter(ready).map((c) => `<button type="button" class="st-c ${N.sel.includes(c.id) ? 'on' : ''}" aria-pressed="${N.sel.includes(c.id)}" data-act="st-pick" data-c="${c.id}">${tile(c)}<b>${esc(c.t)}</b><span class="dim">${esc(c.parts.map((p) => p[0]).join(' + '))} · 개념 ${c.parts.reduce((n, p) => n + EX[p[1]].readyIds.length, 0)}개</span></button>`).join('')}</div><h2>준비 중인 시험</h2><div class="hot">${HOT.filter((c) => !ready(c)).slice(0, 8).map((c) => `<span>${tile(c)}<b>${esc(c.t)}</b><span class="ct-b no">준비 중</span></span>`).join('')}</div>`,
       2: () => `<h1>시험은 언제인가요?</h1><p>아직 모르면 그대로 두세요. 날짜에 맞춰 하루 분량을 나눕니다.</p>${exs.map((ex) => `<label class="st-d">${examChip(ex)}<input type="date" data-st="${ex.id}" min="${today()}" value="${dt(ex)}"></label>`).join('')}`,
       3: () => `<h1>이미 가진 자격증이 있나요?</h1><p>어울리는 시험을 추천할 때 씁니다. 없으면 건너뛰세요.</p>${chips(N.have, 'st-have')}`,
       4: () => { const m = match([...N.sel, ...N.have].map((i) => byId[i]), [...N.sel, ...N.have]).slice(0, 2); return `<h1>이렇게 시작합니다</h1><p>개념을 읽고 확인 문제를 풀면 하나가 끝납니다.</p><div class="st-p">${exs.map((ex) => `<div>${examChip(ex)}<p><b class="big">${perDay(ex, dt(ex))}</b>개씩 매일</p><span class="dim">${dday(dt(ex))} · 전체 ${ex.readyIds.length}개</span></div>`).join('')}</div><p class="dim">필기와 실기를 함께 고르면 실제로는 필기부터 차례로 시작합니다.</p>${m.length ? `<h2>나중에 이어서 보기 좋은 시험</h2><div class="hot">${m.map((k) => `<span>${tile(k.c)}<b>${esc(k.c.t)}</b><span class="dim">${esc(joinTags(k.same))}</span></span>`).join('')}</div>` : ''}`; },
@@ -124,7 +145,9 @@ function exams(x) {
   const flip = (l, id) => (l.includes(id) ? l.filter((k) => k !== id) : [...l, id]);
   const turnOn = (id) => { const c = conf(id), ex = EX[id]; delete c.off; delete c.result; delete c.resultDate; if (examStart(ex) < today() && !plan(ex).doneCount) c.start = today(); };
   const again = (sel) => { const b = view.querySelector(sel); if (b) b.focus({ preventScroll: true }); };
+  const meEdit = (f) => { const M = S().me || (S().me = {}); M.work = M.work || []; M.other = M.other || []; f(M); commit(); const y = window.scrollY; render(); window.scrollTo(0, y); };
   const acts = {
+    'me-wadd'() { meEdit((M) => M.work.push({ f: 'ict', y: 1 })); }, 'me-wdel'(b) { meEdit((M) => M.work.splice(+b.dataset.i, 1)); }, 'me-oadd'() { meEdit((M) => M.other.push({ g: '산업기사', f: 'elec' })); }, 'me-odel'(b) { meEdit((M) => M.other.splice(+b.dataset.i, 1)); },
     'ex-toggle'(b) { const id = b.dataset.ex; if (isOn(id)) { if (LIVE().length < 2) { toast('시험은 하나 이상 켜 두어야 합니다.'); return; } conf(id).off = true; } else { turnOn(id); if (examDate(EX[id]) < today()) toast('시험일이 지났습니다. 새 날짜를 정해 주세요.'); } commit(); render(); again(`[data-act=ex-toggle][data-ex="${id}"]`); },
     'add-cat'(b) { cat = b.dataset.c; const y = window.scrollY; vAdd(); window.scrollTo(0, y); again(`[data-c="${cat}"]`); },
     'cert-on'(b) { const c = byId[b.dataset.c], first = c.parts.find((p) => S().exams[p[1]]?.result !== 'pass'); turnOn((first || c.parts[0])[1]); commit(); toast(`${c.t} 공부를 시작합니다.`); location.hash = '#today'; },
@@ -136,7 +159,7 @@ function exams(x) {
     'st-pick'(b) { N.sel = flip(N.sel, b.dataset.c); render(); again(`[data-act=st-pick][data-c="${b.dataset.c}"]`); }, 'st-have'(b) { N.have = flip(N.have, b.dataset.c); render(); again(`[data-act=st-have][data-c="${b.dataset.c}"]`); },
     'st-next'(b) { location.hash = '#start-' + b.dataset.n; }, 'st-x'() { N = null; location.hash = '#prefs'; }, 'st-done'() { N = null; toast('미리 보기라서 저장하지 않았습니다.'); location.hash = '#prefs'; },
   };
-  return { views: { add: vAdd, cert: vCert, certs: vCerts, finish: vFinish, start: vStart }, acts, settingsCard };
+  return { views: { add: vAdd, cert: vCert, certs: vCerts, finish: vFinish, start: vStart, me: vMe }, acts, settingsCard };
 }
 exams.core = core;
 if (typeof window !== 'undefined') window.BB_EXAMS = exams;

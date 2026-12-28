@@ -979,7 +979,7 @@ view.addEventListener('click', (e) => { const b = e.target.closest('[data-act]')
 /* ───────── 메뉴와 라우터 ───────── */
 const MENU = [['today', '오늘'], ['concepts', '개념'], ['problems', '문제'], ['wrong', '오답노트'], ['drill', '연습'], ['mock', '모의고사'], ['cbt', 'CBT 기출'], ['stats', '통계'], ['prefs', '설정']];
 function route() {
-  const m = location.hash.slice(1).match(/^(today|concepts|concept|quiz|result|problems|wrong|mock|cbt|stats|prefs|drill|mix|flash|sheet|search|add|certs|cert|finish|start)(?:-(.+))?$/);
+  const m = location.hash.slice(1).match(/^(today|concepts|concept|quiz|result|problems|wrong|mock|cbt|stats|prefs|drill|mix|flash|sheet|search|add|certs|cert|finish|start|me)(?:-(.+))?$/);
   return m ? [m[1], m[2]] : ['today'];
 }
 /* ───────── 화면 모드 (기기 설정 / 밝게 / 어둡게) — 기기마다 따로 기억 ───────── */
@@ -1005,7 +1005,7 @@ const syncBad = () => mode === 'local' || !!syncNote;
 function nav() {
   document.querySelectorAll('.sync-line').forEach((el) => { el.textContent = syncText(); el.classList.toggle('bad', syncBad()); });
   const cur = route()[0];
-  const map = { concept: 'concepts', quiz: 'today', result: 'today', mix: 'drill', flash: 'drill', sheet: 'drill', add: 'prefs', cert: 'prefs', certs: 'prefs', finish: 'prefs', start: 'prefs' };
+  const map = { concept: 'concepts', quiz: 'today', result: 'today', mix: 'drill', flash: 'drill', sheet: 'drill', add: 'prefs', cert: 'prefs', certs: 'prefs', finish: 'prefs', start: 'prefs', me: 'prefs' };
   const due = dueList().length;
   const weak = Object.keys(state.q).filter((id) => QS[id] && state.q[id].wrong > 0 && state.q[id].box <= 3 && liveQ(id)).length;
   $('#menu').innerHTML = MENU.map(([k, t]) => `<a href="#${k}" class="${(map[cur] || cur) === k ? 'on' : ''}">${t}${k === 'today' && due ? `<span class="badge">${due}</span>` : ''}${k === 'wrong' && weak ? `<span class="badge soft">${weak}</span>` : ''}</a>`).join('');
