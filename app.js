@@ -161,7 +161,7 @@ let state = { v: 1, settings: { exams: {}, reviewLimit: 40 }, concepts: {}, q: {
 let mode = 'local', saveTimer = null, syncNote = '';
 const fill = (s) => {
   s = s && typeof s === 'object' ? s : {};
-  return { v: 1, concepts: {}, q: {}, sessions: [], manual: [], reports: [], cbt: [], tomb: [], ...s, settings: { exams: {}, reviewLimit: 40, ...(s.settings || {}) } };
+  return { v: 1, concepts: {}, q: {}, sessions: [], manual: [], reports: [], cbt: [], tomb: [], drill: {}, flash: {}, ...s, settings: { exams: {}, reviewLimit: 40, ...(s.settings || {}) } };
 };
 // 두 기록을 합친다: 문제는 더 최근에 푼 쪽, 목록은 합집합, 설정은 더 최근에 바꾼 쪽
 function merge(a, b) {
@@ -175,7 +175,8 @@ function merge(a, b) {
   for (const src of [a.q, b.q]) for (const [id, r] of Object.entries(src)) {
     if ((r.last?.ts || 0) < resetAt) continue;
     const x = out.q[id];
-    if (!x || (r.last?.ts || 0) > (x.last?.ts || 0)) out.q[id] = r;
+    const newer = (r.last?.ts || 0) - (x?.last?.ts || 0) || (r.last?.wt || 0) - (x?.last?.wt || 0); // 같은 풀이면 틀린 이유를 나중에 고른 쪽
+    if (!x || newer > 0) out.q[id] = r;
   }
   for (const src of [a.concepts, b.concepts]) for (const [id, c] of Object.entries(src)) {
     if ((c.ts || 0) < resetAt) continue;
@@ -184,6 +185,8 @@ function merge(a, b) {
     const later = (c.ts || 0) > (x.ts || 0) ? c : x;
     out.concepts[id] = { ...later, done: [x.done, c.done].filter(Boolean).sort()[0] };
   }
+  for (const src of [a.drill, b.drill]) for (const [k, d] of Object.entries(src)) if ((d.ts || 0) >= resetAt && (d.ts || 0) > (out.drill[k]?.ts || 0)) out.drill[k] = d;
+  for (const src of [a.flash, b.flash]) for (const [k, d] of Object.entries(src)) if (d[2] >= resetAt && d[2] > (out.flash[k]?.[2] || 0)) out.flash[k] = d;
   const seen = new Set();
   out.sessions = [...a.sessions, ...b.sessions].filter((s) => {
     const k = s.ts + '|' + s.title;
@@ -211,6 +214,7 @@ function splitState(s) {
     core: { settings: s.settings, concepts: s.concepts },
     log: { sessions: s.sessions.slice(-400) },
     notes: { manual: s.manual, reports: s.reports, cbt: s.cbt, tomb: s.tomb },
+    extra: { drill: s.drill, flash: s.flash },
   };
   const by = {};
   for (const [id, r] of Object.entries(s.q)) {
@@ -225,6 +229,7 @@ function joinState(parts) {
   if (parts.core) { s.settings = { exams: {}, reviewLimit: 40, ...(parts.core.settings || {}) }; s.concepts = { ...(parts.core.concepts || {}) }; }
   if (parts.log) s.sessions = [...(parts.log.sessions || [])];
   if (parts.notes) for (const k of ['manual', 'reports', 'cbt', 'tomb']) s[k] = [...(parts.notes[k] || [])];
+  if (parts.extra) { s.drill = { ...(parts.extra.drill || {}) }; s.flash = { ...(parts.extra.flash || {}) }; }
   for (const [n, d] of Object.entries(parts)) if (n.startsWith('q-')) Object.assign(s.q, d.q || {});
   return s;
 }
@@ -577,7 +582,7 @@ function qCard(q, n, opt = {}) {
   }
   const head = `<div class="qhead"><span class="qno">${n}${it && n !== '' ? (it.ok ? PEN_O : PEN_X) : ''}</span>${it ? `<span class="res ${it.ok ? 'ok' : 'no'}">${it.ok ? '정답' : '오답'}${it.guess ? ' · 찍음' : ''}</span>` : ''}<span class="dim qsub">${esc(c.subjectTitle)} · ${esc(c.title)}</span></div>`;
   const tail = it
-    ? `<div class="expl"><b>해설</b> ${stemHtml(q.explanation)}</div><div class="qfoot"><a href="#concept-${esc(c.id)}">개념 다시 보기</a>${opt.retry ? `<button class="link" data-act="retry-one" data-q="${esc(q.id)}">이 문제 다시 풀기</button>` : ''}<button class="link" data-act="report" data-q="${esc(q.id)}">오류 신고</button></div>`
+    ? `<div class="expl"><b>해설</b> ${stemHtml(q.explanation)}</div>${PLUS ? PLUS.whyRow(q.id, it) : ''}<div class="qfoot"><a href="#concept-${esc(c.id)}">개념 다시 보기</a>${opt.retry ? `<button class="link" data-act="retry-one" data-q="${esc(q.id)}">이 문제 다시 풀기</button>` : ''}<button class="link" data-act="report" data-q="${esc(q.id)}">오류 신고</button></div>`
     : `<label class="guess"><input type="checkbox" data-guess="${esc(q.id)}" ${opt.guess ? 'checked' : ''}> 찍었어요 (맞아도 복습에 다시 나옵니다)</label>`;
   return `<section class="qcard ${it ? (it.ok ? 'is-ok' : 'is-no') : ''}" id="q-${esc(q.id)}">${head}<div class="stem">${stemHtml(q.stem)}</div>${q.code ? `<pre><code>${esc(q.code)}</code></pre>` : ''}${bodyHtml}${tail}</section>`;
 }
@@ -619,7 +624,7 @@ function vToday() {
   const step3 = mockEx ? `<section class="card step"><div class="step-no">3</div><div class="step-body"><h2>모의고사</h2><p>${esc(mockEx.ex.short)} 시험이 가깝습니다. 실제 형식으로 시간을 재고 풀어 보세요.</p><a class="btn" href="#mock-${mockEx.ex.id}">모의고사 보러 가기</a></div></section>` : '';
 
   view.innerHTML = `<header class="top"><div><h1>오늘의 공부</h1><div class="dim">${kdate(t)} · 오늘 푼 문제 ${todayQ}개${todayQ ? ` (정답률 ${pct(todayOk, todayQ)}%)` : ''}</div><div class="sync-line top ${syncBad() ? 'bad' : ''}">${esc(syncText())}</div></div></header>
-  <div class="dds">${ddays}</div>${step1}${step2}${step3}${waiting || notReady ? `<section class="card"><h2>다른 시험</h2>${waiting}${notReady}</section>` : ''}`;
+  ${PLUS ? PLUS.applyPanel() : ''}<div class="dds">${ddays}</div>${step1}${step2}${step3}<section class="card quick"><h2>짧게 하기</h2><div class="actions"><a class="btn" href="#flash">5분 카드</a><a class="btn" href="#drill">계산 연습</a><a class="btn" href="#mix">비교 연습</a></div></section>${waiting || notReady ? `<section class="card"><h2>다른 시험</h2>${waiting}${notReady}</section>` : ''}`;
 }
 
 /* ───────── 화면: 개념 목록 ───────── */
@@ -658,6 +663,7 @@ function vConcept(id) {
     <div class="pn">${prev ? `<a href="#concept-${prev}">← ${esc(CON[prev].title)}</a>` : '<span></span>'}${next ? `<a href="#concept-${next}">${esc(CON[next].title)} →</a>` : '<span></span>'}</div>
   </article>`;
   if (window.BB_SIM) window.BB_SIM.mount(view, id);
+  if (PLUS) PLUS.jump();
 }
 
 /* ───────── 화면: 문제 풀이 ───────── */
@@ -752,13 +758,14 @@ function vWrong(examId) {
   const ex = EX[examId] || EX[defaultExam()];
   if (!ex) { view.innerHTML = empty('콘텐츠가 없습니다.'); return; }
   const weakOnly = ss.get('wrong-all') !== '1';
-  const ids = Object.keys(state.q).filter((id) => QS[id] && state.q[id].wrong > 0 && CON[QS[id].conceptId].examId === ex.id && (!weakOnly || state.q[id].box <= 3));
+  let ids = Object.keys(state.q).filter((id) => QS[id] && state.q[id].wrong > 0 && CON[QS[id].conceptId].examId === ex.id && (!weakOnly || state.q[id].box <= 3));
+  if (PLUS) ids = PLUS.whyFilter(ids);
   const by = {};
   ids.forEach((id) => (by[QS[id].conceptId] = by[QS[id].conceptId] || []).push(id));
   const order = ex.conceptIds.filter((c) => by[c]);
   const manual = state.manual.filter((m) => m.examId === ex.id);
   const groups = order.map((cid) => `<section class="wgroup"><div class="wgroup-h"><a href="#concept-${cid}"><b>${esc(CON[cid].title)}</b></a><span class="dim">${esc(CON[cid].subjectTitle)} · 틀린 문제 ${by[cid].length}개</span><a class="link" href="#concept-${cid}">개념 다시 보기</a></div>${by[cid].map((id) => { const r = state.q[id]; return `<details class="hrow"><summary><span class="res no">${r.wrong}회 틀림</span><span class="tt">${esc(QS[id].stem.replace(/\s+/g, ' ').slice(0, 70))}</span><span class="dim">${r.last.ok ? '최근 정답' : '최근 오답'} · 다음 복습 ${kdate(r.due)}</span></summary>${qCard(QS[id], '', { item: { qid: id, ok: r.last.ok, sel: r.last.sel, guess: r.last.guess }, retry: true })}</details>`; }).join('')}</section>`).join('');
-  view.innerHTML = `<header class="top"><div><h1>오답노트</h1><div class="dim">틀린 문제가 개념별로 모입니다. 세 번 연속 맞히면 '약한 문제'에서 빠집니다.</div></div></header>${examTabs(ex.id, 'wrong')}
+  view.innerHTML = `<header class="top"><div><h1>오답노트</h1><div class="dim">틀린 문제가 개념별로 모입니다. 세 번 연속 맞히면 '약한 문제'에서 빠집니다.</div></div></header>${examTabs(ex.id, 'wrong')}${PLUS ? PLUS.whyPanel(ex) : ''}
     <div class="actions">${ids.length ? `<button class="btn primary" data-act="wrong-quiz" data-ex="${ex.id}">오답 다시 풀기 (${Math.min(ids.length, 30)}문제)</button>` : ''}<label class="guess"><input type="checkbox" id="w-all" ${weakOnly ? '' : 'checked'}> 이미 익힌 문제도 보기</label></div>
     ${groups || empty(weakOnly ? '약한 문제가 없습니다.' : '틀린 문제가 없습니다.')}
     <section class="card"><h2>직접 추가한 오답</h2><p class="dim">CBT 사이트나 교재에서 틀린 문제를 적어 두는 곳입니다.</p>
@@ -820,7 +827,7 @@ function vStats() {
   const weak = Object.keys(CON).filter((id) => CON[id].ready).map((id) => ({ id, ...conceptStat(id) })).filter((x) => x.n >= 3 && x.ok / x.n < 0.7).sort((a, b) => a.ok / a.n - b.ok / b.n).slice(0, 10);
   view.innerHTML = `<header class="top"><div><h1>통계</h1><div class="dim">어디가 약한지 확인하고 그 개념부터 다시 봅니다.</div></div></header>
     <div class="kpis"><div class="kpi"><div class="kpi-n">${doneAll}</div><div class="dim">완료한 개념</div></div><div class="kpi"><div class="kpi-n">${n}</div><div class="dim">푼 문제 (누적)</div></div><div class="kpi"><div class="kpi-n">${n ? pct(ok, n) + '%' : '-'}</div><div class="dim">전체 정답률</div></div><div class="kpi"><div class="kpi-n">${streak}일</div><div class="dim">연속 학습</div></div></div>
-    <section class="card"><h2>최근 14일 푼 문제 수</h2><div class="days">${last14.map((x) => `<div class="day"><div class="day-n">${x.n || ''}</div><div class="day-b"><i style="height:${(x.n / mx) * 100}%"></i></div><div class="day-d">${parse(x.d).getDate()}</div></div>`).join('')}</div></section>
+    ${PLUS ? PLUS.passPanel() : ''}<section class="card"><h2>최근 14일 푼 문제 수</h2><div class="days">${last14.map((x) => `<div class="day"><div class="day-n">${x.n || ''}</div><div class="day-b"><i style="height:${(x.n / mx) * 100}%"></i></div><div class="day-d">${parse(x.d).getDate()}</div></div>`).join('')}</div></section>
     <section class="card"><h2>약한 개념</h2>${weak.length ? weak.map((x) => `<a class="trow" href="#concept-${x.id}"><span class="res no">${pct(x.ok, x.n)}%</span><span class="tt">${esc(CON[x.id].title)}<span class="dim"> · ${esc(EX[CON[x.id].examId].short)} · ${esc(CON[x.id].subjectTitle)}</span></span><span class="dim">${x.ok}/${x.n}</span></a>`).join('') : '<p class="dim">정답률 70% 미만인 개념이 없습니다. (3회 이상 푼 개념 기준)</p>'}</section>${exHtml}`;
 }
 
@@ -959,12 +966,15 @@ const acts = {
     state = fill({ settings: { ...keep, resetAt: Date.now(), ts: Date.now() } }); save(); toast('기록을 지웠습니다.'); render();
   },
 };
+// 학습 보조 기능 (plus.js)
+const PLUS = window.BB_PLUS ? window.BB_PLUS({ get state() { return state; }, $, view, esc, inl, stemHtml, md, EX, CON, QS, ST, ss, save, render, toast, today, addDays, diff, kdate, pct, shuffle, plan, examDate, examChip, examTabs, conceptStat, defaultExam, matchBlank, startQuiz, empty }) : null;
+if (PLUS) Object.assign(acts, PLUS.acts);
 view.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && acts[b.dataset.act]) { e.preventDefault(); Promise.resolve(acts[b.dataset.act](b)).catch(() => toast('처리하지 못했습니다. 다시 시도해 주세요.')); } });
 
 /* ───────── 메뉴와 라우터 ───────── */
-const MENU = [['today', '오늘'], ['concepts', '개념'], ['problems', '문제'], ['wrong', '오답노트'], ['mock', '모의고사'], ['cbt', 'CBT 기출'], ['stats', '통계'], ['prefs', '설정']];
+const MENU = [['today', '오늘'], ['concepts', '개념'], ['problems', '문제'], ['wrong', '오답노트'], ['drill', '연습'], ['mock', '모의고사'], ['cbt', 'CBT 기출'], ['stats', '통계'], ['prefs', '설정']];
 function route() {
-  const m = location.hash.slice(1).match(/^(today|concepts|concept|quiz|result|problems|wrong|mock|cbt|stats|prefs)(?:-(.+))?$/);
+  const m = location.hash.slice(1).match(/^(today|concepts|concept|quiz|result|problems|wrong|mock|cbt|stats|prefs|drill|mix|flash|sheet|search)(?:-(.+))?$/);
   return m ? [m[1], m[2]] : ['today'];
 }
 /* ───────── 화면 모드 (기기 설정 / 밝게 / 어둡게) — 기기마다 따로 기억 ───────── */
@@ -990,7 +1000,7 @@ const syncBad = () => mode === 'local' || !!syncNote;
 function nav() {
   document.querySelectorAll('.sync-line').forEach((el) => { el.textContent = syncText(); el.classList.toggle('bad', syncBad()); });
   const cur = route()[0];
-  const map = { concept: 'concepts', quiz: 'today', result: 'today' };
+  const map = { concept: 'concepts', quiz: 'today', result: 'today', mix: 'drill', flash: 'drill', sheet: 'drill' };
   const due = dueList().length;
   const weak = Object.keys(state.q).filter((id) => QS[id] && state.q[id].wrong > 0 && state.q[id].box <= 3).length;
   $('#menu').innerHTML = MENU.map(([k, t]) => `<a href="#${k}" class="${(map[cur] || cur) === k ? 'on' : ''}">${t}${k === 'today' && due ? `<span class="badge">${due}</span>` : ''}${k === 'wrong' && weak ? `<span class="badge soft">${weak}</span>` : ''}</a>`).join('');
@@ -999,7 +1009,7 @@ function nav() {
 function render() {
   clearInterval(timer); view.oninput = null; view.onchange = null;
   const [r, arg] = route();
-  ({ today: vToday, concepts: () => vConcepts(arg), concept: () => vConcept(decodeURIComponent(arg || '')), quiz: vQuiz, result: vResult, problems: () => vProblems(arg), wrong: () => vWrong(arg), mock: () => vMock(arg), cbt: vCbt, stats: vStats, prefs: vSettings }[r] || vToday)();
+  ({ today: vToday, concepts: () => vConcepts(arg), concept: () => vConcept(decodeURIComponent(arg || '')), quiz: vQuiz, result: vResult, problems: () => vProblems(arg), wrong: () => vWrong(arg), mock: () => vMock(arg), cbt: vCbt, stats: vStats, prefs: vSettings, ...(PLUS ? Object.fromEntries(Object.entries(PLUS.views).map(([k, f]) => [k, () => f(arg)])) : {}) }[r] || vToday)();
   if (r !== 'quiz' && r !== 'result' && ss.get(SS)) view.insertAdjacentHTML('afterbegin', '<div class="resume"><span>풀다가 만 문제가 있습니다.</span><button class="btn primary" data-act="resume">이어서 풀기</button><button class="link" data-act="drop-session">버리기</button></div>');
   nav();
   if (render.last !== location.hash) { window.scrollTo(0, 0); render.last = location.hash; }
