@@ -314,14 +314,18 @@ function plus(x) {
   }
 
   /* ── 접수 알림 ── */
+  // 넓은 화면은 펼친 카드, 폰은 제목 한 줄만 보이고 누르면 펼쳐진다
+  const applyBox = (cls, head, body, actions) => window.matchMedia && matchMedia('(max-width: 820px)').matches
+    ? `<details class="apply ${cls}"><summary>${head}</summary><p>${body}</p><div class="actions">${actions}</div></details>`
+    : `<section class="apply ${cls}"><div>${head}<p>${body}</p></div><div class="actions">${actions}</div></section>`;
   function applyPanel() {
     const t = today();
     return LIVE().map((ex) => {
       if (x.state.settings.exams[ex.id]?.applied) return '';
       const link = ex.applyUrl ? `<a class="btn" href="${esc(ex.applyUrl)}" target="_blank" rel="noopener">접수 사이트</a>` : '', ok = `<button class="btn" data-act="applied" data-ex="${ex.id}">접수했어요</button>`;
-      if (!ex.apply) return ex.applyWatch && t >= ex.applyWatch && t < examDate(ex) ? `<section class="apply"><div>${examChip(ex)} <b>원서접수 일정을 확인하세요</b><p>${esc(ex.applyNote || '')}</p></div><div class="actions">${link}${ok}</div></section>` : '';
+      if (!ex.apply) return ex.applyWatch && t >= ex.applyWatch && t < examDate(ex) ? applyBox('', `${examChip(ex)} <b>원서접수 일정을 확인하세요</b>`, esc(ex.applyNote || ''), link + ok) : '';
       const [a, b] = ex.apply, n = diff(a, t), left = diff(b, t); if (left < 0 || n > 21) return '';
-      return `<section class="apply ${n <= 0 ? 'open' : ''}"><div>${examChip(ex)} <b>${n > 0 ? `원서접수 ${n}일 뒤 시작` : left ? `원서접수 중, 마감 ${left}일 전` : '원서접수 오늘 마감'}</b><p>${kdate(a)} ~ ${kdate(b)}${ex.id.endsWith('-p') ? ' · 필기 합격자만' : ''}. 정확한 시각은 접수 사이트에서 확인하세요.</p></div><div class="actions">${link}${ok}<button class="link" data-act="ics" data-ex="${ex.id}">캘린더에 넣기</button></div></section>`;
+      return applyBox(n <= 0 ? 'open' : '', `${examChip(ex)} <b>${n > 0 ? `원서접수 ${n}일 뒤 시작` : left ? `원서접수 중, 마감 ${left}일 전` : '원서접수 오늘 마감'}</b>`, `${kdate(a)} ~ ${kdate(b)}${ex.id.endsWith('-p') ? ' · 필기 합격자만' : ''}. 정확한 시각은 접수 사이트에서 확인하세요.`, `${link}${ok}<button class="link" data-act="ics" data-ex="${ex.id}">캘린더에 넣기</button>`);
     }).join('');
   }
 

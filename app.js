@@ -602,11 +602,12 @@ function vToday() {
   const allTodo = active.reduce((n, x) => n + x.p.todo.length + x.p.doneToday.length, 0);
   const allDone = active.reduce((n, x) => n + x.p.doneToday.length, 0);
 
-  const ddays = plans.map(({ ex }) => `<div class="dd" style="--c:${ex.color}"><div class="dd-name">${esc(ex.short)}</div><div class="dd-n">${dday(examDate(ex))}</div><div class="dd-date">${kdate(examDate(ex))}</div></div>`).join('');
+  // --o: 폰에서는 한 줄로 줄이고 가까운 시험부터 보여 준다 (지난 시험은 맨 뒤)
+  const ddays = plans.map(({ ex }) => `<div class="dd" style="--c:${ex.color};--o:${((n) => (n < 0 ? 9999 : n))(diff(examDate(ex), t))}"><div class="dd-name">${esc(ex.short)}</div><div class="dd-n">${dday(examDate(ex))}</div><div class="dd-date">${kdate(examDate(ex))}</div></div>`).join('');
 
   const step1 = `<section class="card step ${due.length ? '' : 'done'}"><div class="step-no">1</div><div class="step-body"><h2>복습</h2>${
     due.length
-      ? `<p>오늘 다시 풀 차례인 문제가 <b>${due.length}개</b> 있습니다. 새 개념보다 먼저 푸는 것이 기억에 가장 효과적입니다.</p><button class="btn primary" data-act="review">복습 시작 (${Math.min(due.length, limit)}문제)</button>${due.length > limit ? `<span class="dim"> 하루 최대 ${limit}문제씩 나옵니다</span>` : ''}`
+      ? `<p>오늘 다시 풀 차례인 문제가 <b>${due.length}개</b> 있습니다.<span class="tip"> 새 개념보다 먼저 푸는 것이 기억에 가장 효과적입니다.</span></p><button class="btn primary" data-act="review">복습 시작 (${Math.min(due.length, limit)}문제)</button>${due.length > limit ? `<span class="dim tip"> 하루 최대 ${limit}문제씩 나옵니다</span>` : ''}`
       : `<p class="dim">오늘 복습할 문제가 없습니다.</p>`}</div></section>`;
 
   const lists = active.map(({ ex, p }) => {
@@ -619,15 +620,15 @@ function vToday() {
       p.next && !p.todo.length ? `<a class="more" href="#concept-${p.next}">더 하고 싶다면: 다음 개념 「${esc(CON[p.next].title)}」 미리 하기</a>` : ''}</div>`;
   }).join('');
   const first = active.flatMap((x) => x.p.todo)[0];
-  const step2 = `<section class="card step ${allTodo && allDone === allTodo ? 'done' : ''}"><div class="step-no">2</div><div class="step-body"><h2>오늘의 개념 <span class="dim h-sub">${allDone}/${allTodo}</span></h2><p class="dim">개념을 읽고 바로 확인 문제를 풀면 한 개가 끝납니다. 틀린 문제는 자동으로 오답노트와 복습에 들어갑니다.</p>${lists || `<p class="dim">지금 진행 중인 시험이 없습니다.</p>`}${first ? `<a class="btn primary" href="#concept-${first}">${allDone ? '이어서 공부하기' : '공부 시작'}</a>` : ''}</div></section>`;
+  const step2 = `<section class="card step ${allTodo && allDone === allTodo ? 'done' : ''}"><div class="step-no">2</div><div class="step-body"><h2>오늘의 개념 <span class="dim h-sub">${allDone}/${allTodo}</span></h2><p class="dim tip">개념을 읽고 바로 확인 문제를 풀면 한 개가 끝납니다. 틀린 문제는 자동으로 오답노트와 복습에 들어갑니다.</p>${lists || `<p class="dim">지금 진행 중인 시험이 없습니다.</p>`}${first ? `<a class="btn primary" href="#concept-${first}">${allDone ? '이어서 공부하기' : '공부 시작'}</a>` : ''}</div></section>`;
 
   const waiting = plans.filter((x) => x.p.status === 'before' && x.p.total).map(({ ex, p }) => `<div class="wrow">${examChip(ex)}<span>${kdate(p.start)}부터 시작 예정 (개념 ${p.total}개)</span><button class="link" data-act="start-now" data-ex="${ex.id}">지금 시작하기</button></div>`).join('');
   const notReady = plans.filter((x) => !x.p.total).map(({ ex }) => `<div class="wrow">${examChip(ex)}<span class="dim">콘텐츠 준비 중</span></div>`).join('');
   const mockEx = active.find((x) => x.p.undone.length === 0 || diff(examDate(x.ex), t) <= 10);
   const step3 = mockEx ? `<section class="card step"><div class="step-no">3</div><div class="step-body"><h2>모의고사</h2><p>${esc(mockEx.ex.short)} 시험이 가깝습니다. 실제 형식으로 시간을 재고 풀어 보세요.</p><a class="btn" href="#mock-${mockEx.ex.id}">모의고사 보러 가기</a></div></section>` : '';
 
-  view.innerHTML = `<header class="top"><div><h1>오늘의 공부</h1><div class="dim">${kdate(t)} · 오늘 푼 문제 ${todayQ}개${todayQ ? ` (정답률 ${pct(todayOk, todayQ)}%)` : ''}</div><div class="sync-line top ${syncBad() ? 'bad' : ''}">${esc(syncText())}</div></div></header>
-  ${PLUS ? PLUS.applyPanel() : ''}<div class="dds">${ddays}</div>${step1}${step2}${step3}<section class="card quick"><h2>짧게 하기</h2><div class="actions"><a class="btn" href="#flash">5분 카드</a><a class="btn" href="#drill">계산 연습</a><a class="btn" href="#mix">비교 연습</a></div></section>${waiting || notReady ? `<section class="card"><h2>다른 시험</h2>${waiting}${notReady}</section>` : ''}`;
+  view.innerHTML = `<div class="home"><header class="top"><div><h1>오늘의 공부</h1><div class="dim">${kdate(t)} · 오늘 푼 문제 ${todayQ}개${todayQ ? ` (정답률 ${pct(todayOk, todayQ)}%)` : ''}</div><div class="sync-line top ${syncBad() ? 'bad' : ''}">${esc(syncText())}</div></div></header>
+  ${PLUS ? PLUS.applyPanel() : ''}<div class="dds">${ddays}</div>${step1}${step2}${step3}<section class="card quick"><h2>짧게 하기</h2><div class="actions"><a class="btn" href="#flash">5분 카드</a><a class="btn" href="#drill">계산 연습</a><a class="btn" href="#mix">비교 연습</a></div></section>${waiting || notReady ? `<section class="card"><h2>다른 시험</h2>${waiting}${notReady}</section>` : ''}</div>`;
 }
 
 /* ───────── 화면: 개념 목록 ───────── */
@@ -1020,6 +1021,24 @@ function render() {
   if (r !== 'quiz' && r !== 'result' && ss.get(SS)) view.insertAdjacentHTML('afterbegin', '<div class="resume"><span>풀다가 만 문제가 있습니다.</span><button class="btn primary" data-act="resume">이어서 풀기</button><button class="link" data-act="drop-session">버리기</button></div>');
   nav();
   if (render.last !== location.hash) { window.scrollTo(0, 0); render.last = location.hash; }
+}
+/* ───────── 폰 메뉴: 삼줄 버튼을 누르면 오른쪽에서 나온다 ───────── */
+function drawer(on) {
+  const btn = $('#menu-btn'), root = document.body;
+  if (!btn || root.classList.contains('menu-open') === on) return;
+  root.classList.toggle('menu-open', on);
+  btn.setAttribute('aria-expanded', on);
+  view.inert = on; $('.nav-top').inert = on; // 열려 있는 동안 뒤 화면은 눌리지 않게
+  (on ? $('#menu-x') : btn).focus({ preventScroll: true });
+}
+if ($('#menu-btn')) {
+  $('#menu-btn').addEventListener('click', () => drawer(true));
+  $('#menu-x').addEventListener('click', () => drawer(false));
+  $('#scrim').addEventListener('click', () => drawer(false));
+  $('#menu').addEventListener('click', (e) => { if (e.target.closest('a')) drawer(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') drawer(false); });
+  try { matchMedia('(max-width: 820px)').addEventListener('change', (e) => { if (!e.matches) drawer(false); }); } catch (e) { /* 옛 브라우저 */ }
+  window.addEventListener('hashchange', () => drawer(false));
 }
 window.addEventListener('hashchange', render);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && mode === 'db') { clearTimeout(saveTimer); flushDb(); } });
