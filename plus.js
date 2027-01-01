@@ -286,9 +286,9 @@ function plus(x) {
   /* ── 검색 ── */
   let IX = null; const HOT = (s, tk) => { let h = esc(s); tk.filter((t) => t.length > 0).forEach((t) => { h = h.replace(new RegExp(`(?![^<]*>)(${esc(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'), '<mark>$1</mark>'); }); return h; };
   function vSearch() {
-    IX = IX || makeIndex(Object.values(CON).filter((c) => c.ready));
+    if (!IX || IX.n !== x.loadedN()) { IX = makeIndex(Object.values(CON).filter((c) => c.ready && c.body)); IX.n = x.loadedN(); }
     const list = () => {
-      const q = ss.get('find') || '', tk = q.trim().split(/\s+/), r = find(IX, q).filter((h) => !x.state.settings.exams[CON[h.id].examId]?.off);
+      const q = ss.get('find') || '', tk = q.trim().split(/\s+/), r = find(IX, q).filter((h) => !x.isOff(CON[h.id].examId));
       $('#s-res').innerHTML = !q.trim() ? '<p class="dim">용어, 약어, 영문 모두 찾을 수 있습니다. 예: LRU, 정규화, 3-way</p>' : !r.length ? empty('찾는 내용이 없습니다. 다른 말이나 더 짧은 말로 찾아보세요.') : `<p class="dim">${r.length}개 개념</p>` + r.slice(0, 40).map((h) => { const c = CON[h.id], p = h.line.toLowerCase().indexOf(tk[0].toLowerCase()), i = p > 30 ? Math.min(p, h.line.indexOf(' ', p - 30) + 1 || p) : 0; return `<a class="srow" href="#concept-${h.id}"><span class="srow-t">${HOT(c.title, tk)}</span><span class="dim">${esc(EX[c.examId].short)} · ${esc(c.subjectTitle)}</span><span class="srow-l">${i ? '… ' : ''}${HOT(h.line.slice(i, i + 110), tk)}${h.line.length > i + 110 ? ' …' : ''}</span></a>`; }).join('');
     };
     view.innerHTML = `<header class="top"><h1>찾기</h1></header><input type="search" id="s-q" class="sbox" placeholder="개념에서 찾기" aria-label="검색어" autocomplete="off" value="${esc(ss.get('find') || '')}"><div id="s-res"></div>`;

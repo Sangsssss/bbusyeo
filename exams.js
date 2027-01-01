@@ -22,7 +22,7 @@ const core = { CERTS, match, certOf };
 function exams(x) {
   const { $, view, esc, EX, ST, render, save, toast, today, diff, kdate, dday, plan, examDate, examStart, examChip, LIVE } = x;
   const S = () => x.state.settings, conf = (id) => S().exams[id] || (S().exams[id] = {}), commit = () => { S().ts = Date.now(); save(); };
-  const isOn = (id) => !S().exams[id]?.off, held = () => S().certs || [], wish = () => S().wish || [];
+  const isOn = (id) => !x.isOff(id), held = () => S().certs || [], wish = () => S().wish || [];
   const onCerts = () => [...new Set(LIVE().map((e) => certOf(e.id)).filter(Boolean))];
   const partLine = (c) => `${c.org} · ${c.parts.map((p) => p[0]).join(' + ')}`;
   const tile = (c) => `<span class="ct-i" aria-hidden="true">${esc(c.a)}</span>`;
@@ -51,7 +51,7 @@ function exams(x) {
       return `<div class="er ${on ? '' : 'off'}"><div class="er-h"><div>${examChip(ex)}<span class="dim">${r === 'pass' ? `합격 (${kdate(c.resultDate)})` : on ? `${dday(examDate(ex))} · 개념 ${p.doneCount}/${p.total}` : '꺼짐'}</span></div><button type="button" class="sw" role="switch" aria-checked="${on}" aria-label="${esc(ex.short)} 공부하기" data-act="ex-toggle" data-ex="${ex.id}"><i></i></button></div>
         ${on ? `<div class="drow-f"><label>공부 시작일<input type="date" data-set="start" data-ex="${ex.id}" value="${examStart(ex)}"></label><label>시험일<input type="date" data-set="date" data-ex="${ex.id}" value="${examDate(ex)}"></label><a class="link" href="#finish-${ex.id}">시험 봤어요</a></div><div class="dim er-n">${esc(ex.dateNote || '')}</div>` : ''}</div>`;
     };
-    return `<section class="card"><h2>내 시험</h2><p class="dim">끈 시험은 오늘 분량, 복습, 통계에서 빠집니다. 기록은 지워지지 않아서 다시 켜면 이어집니다.</p>${ST.exams.map(rowOf).join('')}
+    return `<section class="card"><h2>내 시험</h2><p class="dim">끈 시험은 오늘 분량, 복습, 통계에서 빠집니다. 기록은 지워지지 않아서 다시 켜면 이어집니다.</p>${ST.exams.filter((ex) => !ex.opt || isOn(ex.id) || S().exams[ex.id]).map(rowOf).join('')}
       <div class="actions er-a"><a class="btn primary" href="#add">시험 추가하기</a><a class="link" href="#start-1">첫 실행 화면 미리 보기</a></div></section>`;
   }
 
@@ -151,7 +151,7 @@ function exams(x) {
   }
 
   const flip = (l, id) => (l.includes(id) ? l.filter((k) => k !== id) : [...l, id]);
-  const turnOn = (id) => { const c = conf(id), ex = EX[id]; delete c.off; delete c.result; delete c.resultDate; if (examStart(ex) < today() && !plan(ex).doneCount) c.start = today(); };
+  const turnOn = (id) => { const c = conf(id), ex = EX[id]; c.off = false; delete c.result; delete c.resultDate; if (examStart(ex) < today() && !plan(ex).doneCount) c.start = today(); };
   const again = (sel) => { const b = view.querySelector(sel); if (b) b.focus({ preventScroll: true }); };
   const meEdit = (f) => { const M = S().me || (S().me = {}); M.work = M.work || []; M.other = M.other || []; f(M); commit(); const y = window.scrollY; render(); window.scrollTo(0, y); };
   const acts = {
@@ -160,7 +160,7 @@ function exams(x) {
     'add-cat'(b) { cat = b.dataset.c; const y = window.scrollY; vAdd(); window.scrollTo(0, y); again(`[data-c="${cat}"]`); },
     'cert-on'(b) { const c = byId[b.dataset.c], first = c.parts.find((p) => S().exams[p[1]]?.result !== 'pass'); turnOn((first || c.parts[0])[1]); commit(); toast(`${c.t} 공부를 시작합니다.`); location.hash = '#today'; },
     'cert-wish'(b) { S().wish = flip(wish(), b.dataset.c); commit(); render(); }, 'cert-have'(b) { S().certs = flip(held(), b.dataset.c); commit(); render(); again(`[data-act=cert-have][data-c="${b.dataset.c}"]`); },
-    fin(b) { const id = b.dataset.ex, c = conf(id), r = b.dataset.r; if (r !== 'fail' && isOn(id) && LIVE().length < 2) { const n = certOf(id).parts.find((p) => p[1] !== id && EX[p[1]] && S().exams[p[1]]?.result !== 'pass'); const o = n ? n[1] : ST.exams.find((e) => e.id !== id && S().exams[e.id]?.result !== 'pass')?.id; if (o) turnOn(o); } if (r === 'wait') { c.off = true; commit(); toast('결과가 나오면 설정에서 다시 켜 주세요.'); location.hash = '#today'; return; } c.result = r; c.resultDate = today(); if (r === 'pass') { c.off = true; const k = certOf(id); if (k.parts.every((p) => S().exams[p[1]]?.result === 'pass') && !held().includes(k.id)) S().certs = [...held(), k.id]; } commit(); render(); },
+    fin(b) { const id = b.dataset.ex, c = conf(id), r = b.dataset.r; if (r !== 'fail' && isOn(id) && LIVE().length < 2) { const n = certOf(id).parts.find((p) => p[1] !== id && EX[p[1]] && S().exams[p[1]]?.result !== 'pass'); const o = n ? n[1] : ST.exams.find((e) => e.id !== id && !e.opt && S().exams[e.id]?.result !== 'pass')?.id; if (o) turnOn(o); } if (r === 'wait') { c.off = true; commit(); toast('결과가 나오면 설정에서 다시 켜 주세요.'); location.hash = '#today'; return; } c.result = r; c.resultDate = today(); if (r === 'pass') { c.off = true; const k = certOf(id); if (k.parts.every((p) => S().exams[p[1]]?.result === 'pass') && !held().includes(k.id)) S().certs = [...held(), k.id]; } commit(); render(); },
     'fin-undo'(b) { const id = b.dataset.ex, k = certOf(id); turnOn(id); S().certs = held().filter((h) => h !== k.id); commit(); location.hash = '#prefs'; },
     'fin-next'(b) { turnOn(b.dataset.ex); commit(); location.hash = '#today'; },
     'fin-date'(b) { const v = $('#fin-d').value; if (!v || v <= today()) { toast('오늘보다 뒤인 날짜를 골라 주세요.'); return; } const c = conf(b.dataset.ex); c.date = v; c.start = today(); delete c.result; delete c.resultDate; delete c.applied; commit(); toast('새 시험일로 다시 나눴습니다.'); location.hash = '#today'; },

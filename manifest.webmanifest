@@ -1,7 +1,7 @@
 {
  "name": "Certstack",
  "short_name": "Certstack",
- "description": "정보처리기사·정보통신기능사·SQLD 개념 학습과 자동 채점 문제풀이",
+ "description": "IT·데이터·보안·한국사 자격증 18개의 개념 학습과 자동 채점 문제풀이",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",

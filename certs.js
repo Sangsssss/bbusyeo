@@ -20,7 +20,7 @@ const N = [
   ['prog', '프로그래밍기능사', '프기', H, '개발', '기능사', 32571, 'it', '', '프로그래밍,데이터베이스,SQL,컴퓨터 일반'],
   ['office', '사무자동화산업기사', '사자', H, '사무·회계', '산업기사', 29417, 'it', '*', '스프레드시트,데이터베이스,문서 작성,컴퓨터 일반'],
   ['bigdata', '빅데이터분석기사', '빅분', D, '데이터', '기사', 40262, 'big', '*', '데이터 분석,통계,프로그래밍,데이터베이스'],
-  ['sec', '정보보안기사', '보안', K, '보안', '기사', 18221, 'it', '?', '정보보안,네트워크,운영체제,보안 법규'],
+  ['sec', '정보보안기사', '보안', K, '보안', '기사', 18221, 'it', '*', '정보보안,네트워크,운영체제,보안 법규'],
   ['commgi', '정보통신기사', '정통기', K, '통신', '기사', 9092, 'comm', '전자통신공학, 정보통신공학', '네트워크,통신 이론,통신 설비,정보보안', 'comm'],
   ['comm', '정보통신기능사', '정통', K, '통신', '기능사', 0, 'comm', '', '네트워크,통신 이론,통신 설비,논리 회로'],
   ['cg', '컴퓨터그래픽기능사', '컴그', H, '디자인', '기능사', 19751, '', '', '그래픽 디자인,컴퓨터 일반'],
@@ -82,11 +82,15 @@ const O = [
   { id: 'acc1', t: '전산회계 1급', a: '전회', org: '한국세무사회', cat: '사무·회계', parts: [['시험']], tags: ['회계', '세무'], free: null },
   { id: 'tax2', t: '전산세무 2급', a: '전세', org: '한국세무사회', cat: '사무·회계', parts: [['시험']], tags: ['회계', '세무'], next: 'acc1', free: null },
   { id: 'erp', t: 'ERP정보관리사', a: 'ERP', org: P, cat: '사무·회계', parts: [['필기'], ['실기']], tags: ['회계', '경영 관리'], free: null },
-  { id: 'hist', t: '한국사능력검정시험', a: '한국사', org: '국사편찬위원회', cat: '공통', parts: [['시험']], tags: ['한국사'], free: null },
+  { id: 'hist', t: '한국사능력검정시험 심화', a: '한국사', org: '국사편찬위원회', cat: '공통', parts: [['시험']], tags: ['한국사'], free: true },
 ];
 const CERTS = [...N, ...O];
-const APP = { gisa: [['필기', 'gisa-w'], ['실기', 'gisa-p']], comm: [['필기', 'comm-w'], ['실기', 'comm-p']], sqld: [['시험', 'sqld']] }; // 앱에 공부할 내용이 있는 시험
-CERTS.forEach((c) => { if (APP[c.id]) c.parts = APP[c.id]; });
+// 앱에 공부할 내용을 만드는 시험. 구성이 모두 완성돼 structure.js 에 실린 시험만 '바로 시작'이 된다
+const APP = { sqld: [['시험', 'sqld']], sqlp: [['시험', 'sqlp']], adsp: [['시험', 'adsp']], dasp: [['시험', 'dasp']], dap: [['시험', 'dap']], hist: [['시험', 'hist']],
+  linux2: [['1차', 'linux2-1'], ['2차', 'linux2-2']], linux1: [['1차', 'linux1-1'], ['2차', 'linux1-2']] };
+for (const id of ['gisa', 'comm', 'bigdata', 'adp', 'soc2', 'gisan', 'prog', 'sec', 'commgi', 'net2']) APP[id] = [['필기', id + '-w'], ['실기', id + '-p']];
+const BUILT = typeof window !== 'undefined' && window.BB_STRUCTURE ? new Set(window.BB_STRUCTURE.exams.map((e) => e.id)) : null;
+CERTS.forEach((c) => { if (APP[c.id]) c.parts = APP[c.id].map(([n, id]) => (!BUILT || BUILT.has(id) ? [n, id] : [n])); });
 const byId = Object.fromEntries(CERTS.map((c) => [c.id, c]));
 
 /* ───── 응시 자격 ───── */

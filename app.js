@@ -115,15 +115,36 @@ function buildIndex() {
   for (const ex of ST.exams) {
     EX[ex.id] = ex; ex.conceptIds = [];
     for (const s of ex.subjects) for (const u of s.units) for (const c of u.concepts) {
-      CON[c.id] = { ...c, examId: ex.id, subjectId: s.id, subjectTitle: s.title, unitId: u.id, unitTitle: u.title, qids: [], ready: false };
+      // r: 본문이 있는 개념, from: 본문과 문제를 빌려 오는 원본 개념 (build.js 가 적는다)
+      CON[c.id] = { ...c, examId: ex.id, subjectId: s.id, subjectTitle: s.title, unitId: u.id, unitTitle: u.title, qids: [], ready: !!c.r };
+      if (c.from) (ALIAS[c.from] = ALIAS[c.from] || []).push(c.id);
       ex.conceptIds.push(c.id);
     }
+    ex.readyIds = ex.conceptIds.filter((id) => CON[id].ready);
   }
-  for (const f of window.BB_CONTENT) {
-    for (const c of f.concepts || []) if (CON[c.id]) Object.assign(CON[c.id], c, { ready: true });
-    for (const q of f.questions || []) if (CON[q.conceptId]) { QS[q.id] = q; CON[q.conceptId].qids.push(q.id); }
+}
+const ALIAS = {}, LOADED = new Set();
+// 콘텐츠 파일 하나를 색인에 넣는다. 빌려 쓰는 개념은 문제 id 만 자기 것으로 바꾼 사본을 만든다 (기록이 시험마다 따로 쌓인다)
+function indexFile(f) {
+  for (const c of f.concepts || []) for (const id of [c.id, ...(ALIAS[c.id] || [])]) if (CON[id]) { const { id: _, ...rest } = c; Object.assign(CON[id], rest); }
+  for (const q of f.questions || []) for (const cid of [q.conceptId, ...(ALIAS[q.conceptId] || [])]) {
+    if (!CON[cid]) continue;
+    const id = cid === q.conceptId ? q.id : cid + q.id.slice(q.conceptId.length);
+    QS[id] = id === q.id ? q : { ...q, id, conceptId: cid }; CON[cid].qids.push(id);
   }
-  for (const ex of ST.exams) ex.readyIds = ex.conceptIds.filter((id) => CON[id].ready);
+}
+const cidOf = (qid) => String(qid).replace(/-q\d+$/, ''); // 문제를 아직 불러오지 않았어도 어느 개념인지 안다
+// 시험에 필요한 콘텐츠만 불러온다. 이미 불러온 파일은 건너뛴다
+const notLoaded = (ids) => [...new Set(ids)].map((id) => EX[id]).filter((ex) => ex && !ex.loaded);
+async function ensure(ids) {
+  const list = notLoaded(ids), files = [...new Set(list.flatMap((ex) => ex.files || []))].filter((f) => !LOADED.has(f));
+  await Promise.all(files.map((f) => new Promise((done) => {
+    const s = document.createElement('script');
+    s.src = 'content/' + f; s.async = false; s.onload = () => { LOADED.add(f); done(); }; s.onerror = () => { s.remove(); done(); };
+    document.head.appendChild(s);
+  })));
+  for (const f of window.BB_CONTENT.splice(0)) if (!indexFile[f.file]) { indexFile[f.file] = true; indexFile(f); indexFile.n = (indexFile.n || 0) + 1; }
+  for (const ex of list) { ex.loaded = (ex.files || []).every((f) => LOADED.has(f)); ex.failAt = ex.loaded ? 0 : Date.now(); }
 }
 
 /* ───────── 탭 단위 임시 저장 (막혀 있으면 조용히 무시) ───────── */
@@ -218,7 +239,7 @@ function splitState(s) {
   };
   const by = {};
   for (const [id, r] of Object.entries(s.q)) {
-    const sub = QS[id] ? CON[QS[id].conceptId].subjectId : 'etc';
+    const sub = CON[cidOf(id)]?.subjectId || 'etc';
     (by[sub] = by[sub] || {})[id] = r;
   }
   for (const sub of [...SUBJ(), 'etc']) docs['q-' + sub] = { q: by[sub] || {} };
@@ -408,8 +429,10 @@ const examStart = (ex) => {
   return first && first > ex.start ? first : ex.start; // 처음 켠 날보다 앞선 계획은 그날부터 시작
 };
 // 설정에서 켠 시험만 (모두 꺼진 상태는 막지만, 혹시 그러면 전부 보여 준다)
-const LIVE = () => { const l = ST.exams.filter((ex) => !state.settings.exams[ex.id]?.off); return l.length ? l : ST.exams; };
-const liveQ = (qid) => !state.settings.exams[CON[QS[qid].conceptId].examId]?.off;
+// opt: 직접 켜기 전까지 꺼져 있는 시험
+const isOff = (id) => state.settings.exams[id]?.off ?? !!EX[id]?.opt;
+const LIVE = () => { const l = ST.exams.filter((ex) => !isOff(ex.id)); return l.length ? l : ST.exams.filter((ex) => !ex.opt); };
+const liveQ = (qid) => !isOff(CON[QS[qid].conceptId].examId);
 const examDate = (ex) => state.settings.exams[ex.id]?.date || ex.date;
 
 /* ───────── 간격 반복 ───────── */
@@ -471,14 +494,16 @@ function startQuiz({ kind, title, qids, conceptId, examId, minutes, mock }) {
   });
   if (!qids.length) { toast('풀 문제가 없습니다.'); return; }
   const order = {};
-  qids.forEach((id) => { if (QS[id].type === 'mc') order[id] = shuffle([0, 1, 2, 3]); });
+  qids.forEach((id) => { if (QS[id].type === 'mc') order[id] = shuffle(QS[id].choices.map((_, i) => i)); });
   session = { kind, title, qids, conceptId, examId, minutes: minutes || 0, mock: mock || null, order, ans: {}, guess: {}, t0: Date.now() };
   keepSession();
   if (location.hash === '#quiz') render(); else location.hash = '#quiz';
 }
-const norm = (s, cs) => { const t = String(s ?? '').normalize('NFKC'); return (cs ? t : t.toLowerCase()).replace(/\s+/g, '').replace(/[;.]+$/, ''); };
+// 폰 키보드가 바꿔 넣는 둥근 따옴표와 긴 줄표는 원래 글자로 돌려서 채점한다
+const norm = (s, cs) => { const t = String(s ?? '').normalize('NFKC').replace(/[\u201C\u201D\u201E]/g, '"').replace(/[\u2018\u2019\u201A]/g, "'").replace(/\u2014/g, '--').replace(/[\u2013\u2212]/g, '-'); return (cs ? t : t.toLowerCase()).replace(/\s+/g, '').replace(/[;.]+$/, ''); };
 // C·Java·Python 코드 문제는 출력의 대소문자를 구분한다 (SQL은 구분하지 않음)
 const caseSensitive = (q) => {
+  if (typeof q.cs === 'boolean') return q.cs; // 문제에 직접 적은 값이 먼저다 (클래스 이름이 든 명령 등)
   const c = q.code || '';
   if (!c || /\b(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|GRANT|REVOKE|COMMIT|ROLLBACK)\b/i.test(c)) return false;
   return (/#include\s*</.test(c) && /\bmain\s*\(/.test(c)) || /\bclass\s+\w+/.test(c) && /static\s+void\s+main/.test(c) || /print\(/.test(c);
@@ -500,7 +525,10 @@ function variants(s, cs) {
   out.delete('');
   return out;
 }
+// 명령어 옵션이 든 답은 대소문자가 뜻을 바꾸므로 구분한다 (chmod -R 과 ls -r)
+const hasOption = (acc) => acc.some((x) => /(^|\s)-[a-z]/i.test(x) && /^[\x20-\x7e]+$/.test(x));
 function matchBlank(acc, mine, cs) {
+  cs = cs || hasOption(acc);
   const v = variants(mine, cs);
   return acc.some((x) => { const n = norm(x, cs); return v.has(n) || v.has(strip(n)); });
 }
@@ -559,12 +587,19 @@ const empty = (msg) => `<div class="empty">${msg}</div>`;
 // 빨간 펜 채점 표시 (손으로 그린 듯한 선, 채점할 때 그려지는 모습)
 const PEN_O = '<svg class="pen" viewBox="0 0 44 44" aria-hidden="true"><path pathLength="1" d="M24 5c10 0 16 7 15 16s-8 17-18 17S5 31 6 21 14 5 27 6"/></svg>';
 const PEN_X = '<svg class="pen" viewBox="0 0 44 44" aria-hidden="true"><path pathLength="1" d="M9 36L35 7"/></svg>';
+// 함께 인정하는 답: 띄어쓰기·괄호만 다른 표기는 빼고 셋까지만 보여 준다 (채점은 모든 표기를 받는다)
+function alsoOk(acc) {
+  const seen = new Set(), key = (x) => String(x).toLowerCase().replace(/[\s()·,'"]/g, '');
+  seen.add(key(acc[0]));
+  const rest = acc.slice(1).filter((x) => !seen.has(key(x)) && seen.add(key(x)));
+  return rest.length ? ` <span class="dim">(${rest.slice(0, 3).map(esc).join(', ')}${rest.length > 3 ? ' 등' : ''}도 인정)</span>` : '';
+}
 function qCard(q, n, opt = {}) {
   // opt.item 이 있으면 채점 결과 표시, 없으면 입력 화면
   const it = opt.item, c = CON[q.conceptId];
   let bodyHtml = '';
   if (q.type === 'mc') {
-    const ord = opt.order || [0, 1, 2, 3];
+    const ord = opt.order || q.choices.map((_, i) => i);
     bodyHtml = `<div class="choices">${ord.map((ci, k) => {
       let cls = '', mark = '';
       if (it) { if (ci === q.answer) { cls = 'right'; mark = '정답'; } else if (ci === it.sel) { cls = 'wrong'; mark = '내 답'; } }
@@ -577,10 +612,10 @@ function qCard(q, n, opt = {}) {
       if (it) {
         const mine = Array.isArray(it.sel) ? it.sel[i] || '' : '';
         const good = matchBlank(acc, mine, caseSensitive(q));
-        return `<div class="blank ${good ? 'right' : 'wrong'}"><span class="lb">${esc(labels[i] || '')}</span><span>내 답: <b>${esc(mine) || '(미입력)'}</b></span><span>정답: <b>${esc(acc[0])}</b>${acc.length > 1 ? ` <span class="dim">(${acc.slice(1).map(esc).join(', ')}도 인정)</span>` : ''}</span></div>`;
+        return `<div class="blank ${good ? 'right' : 'wrong'}"><span class="lb">${esc(labels[i] || '')}</span><span>내 답: <b>${esc(mine) || '(미입력)'}</b></span><span>정답: <b>${esc(acc[0])}</b>${alsoOk(acc)}</span></div>`;
       }
       const v = Array.isArray(opt.sel) ? opt.sel[i] || '' : '';
-      return `<label class="blank"><span class="lb">${esc(labels[i] || '답')}</span><input type="text" autocomplete="off" spellcheck="false" data-q="${esc(q.id)}" data-i="${i}" value="${esc(v)}" placeholder="답을 입력하세요"></label>`;
+      return `<label class="blank"><span class="lb">${esc(labels[i] || '답')}</span><input type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-q="${esc(q.id)}" data-i="${i}" value="${esc(v)}" placeholder="답을 입력하세요"></label>`;
     }).join('')}</div>`;
   }
   const head = `<div class="qhead"><span class="qno">${n}${it && n !== '' ? (it.ok ? PEN_O : PEN_X) : ''}</span>${it ? `<span class="res ${it.ok ? 'ok' : 'no'}">${it.ok ? '정답' : '오답'}${it.guess ? ' · 찍음' : ''}</span>` : ''}<span class="dim qsub">${esc(c.subjectTitle)} · ${esc(c.title)}</span></div>`;
@@ -652,6 +687,7 @@ function vConcepts(examId) {
 function vConcept(id) {
   const c = CON[id];
   if (!c || !c.ready) { view.innerHTML = empty('아직 준비되지 않은 개념입니다.'); return; }
+  if (!c.body) { view.innerHTML = empty('내용을 불러오지 못했습니다. 인터넷에 연결한 뒤 다시 열어 주세요.'); return; }
   const ex = EX[c.examId];
   const ids = ex.readyIds, k = ids.indexOf(id), prev = ids[k - 1], next = ids[k + 1];
   const rec = state.concepts[id], st = conceptStat(id);
@@ -782,7 +818,7 @@ function vWrong(examId) {
 /* ───────── 화면: 모의고사 ───────── */
 function mockPick(ex) {
   const m = ex.mock, out = [];
-  const mcOnly = ex.id.endsWith('-w') || ex.id === 'sqld';
+  const mcOnly = ex.mock.mc ?? (ex.id.endsWith('-w') || ex.id === 'sqld');
   const bySub = (sid) => shuffle(ex.readyIds.filter((id) => CON[id].subjectId === sid).flatMap((id) => CON[id].qids).filter((q) => !mcOnly || QS[q].type === 'mc'));
   if (m.perSubject || m.counts) for (const s of ex.subjects) out.push(...bySub(s.id).slice(0, m.counts ? m.counts[s.id] || 0 : m.perSubject));
   else {
@@ -828,7 +864,7 @@ function vStats() {
     const acc = pct(st.ok, st.n);
     return `<tr><td>${esc(s.title)}</td><td><span class="bar wide"><i style="width:${pct(dn, ids.length)}%"></i></span> ${dn}/${ids.length}</td><td>${st.n ? `<b class="${acc < 60 ? 'bad' : acc >= 80 ? 'good' : ''}">${acc}%</b>` : '-'}</td><td>${st.n}</td></tr>`;
   }).join('')}</tbody></table></div></section>`).join('');
-  const weak = Object.keys(CON).filter((id) => CON[id].ready && !state.settings.exams[CON[id].examId]?.off).map((id) => ({ id, ...conceptStat(id) })).filter((x) => x.n >= 3 && x.ok / x.n < 0.7).sort((a, b) => a.ok / a.n - b.ok / b.n).slice(0, 10);
+  const weak = Object.keys(CON).filter((id) => CON[id].ready && !isOff(CON[id].examId)).map((id) => ({ id, ...conceptStat(id) })).filter((x) => x.n >= 3 && x.ok / x.n < 0.7).sort((a, b) => a.ok / a.n - b.ok / b.n).slice(0, 10);
   view.innerHTML = `<header class="top"><div><h1>통계</h1><div class="dim">어디가 약한지 확인하고 그 개념부터 다시 봅니다.</div></div></header>
     <div class="kpis"><div class="kpi"><div class="kpi-n">${doneAll}</div><div class="dim">완료한 개념</div></div><div class="kpi"><div class="kpi-n">${n}</div><div class="dim">푼 문제 (누적)</div></div><div class="kpi"><div class="kpi-n">${n ? pct(ok, n) + '%' : '-'}</div><div class="dim">전체 정답률</div></div><div class="kpi"><div class="kpi-n">${streak}일</div><div class="dim">연속 학습</div></div></div>
     ${PLUS ? PLUS.passPanel() : ''}<section class="card"><h2>최근 14일 푼 문제 수</h2><div class="days">${last14.map((x) => `<div class="day"><div class="day-n">${x.n || ''}</div><div class="day-b"><i style="height:${(x.n / mx) * 100}%"></i></div><div class="day-d">${parse(x.d).getDate()}</div></div>`).join('')}</div></section>
@@ -836,7 +872,8 @@ function vStats() {
 }
 
 /* ───────── 화면: CBT 기출 ───────── */
-// 주소는 2026-12-10에 직접 접속해 확인한 것만 싣는다.
+// 처음 세 자격증의 주소는 2026-12-10에 직접 접속해 확인했다. 그 밖의 시험은 2027-01-01에 검색 결과와 공식 안내로 확인했다.
+// 설정에서 켠 시험만 화면에 나온다.
 const CBT_LINKS = [
   { examId: 'gisa-w', title: '정보처리기사 필기', links: [
     { name: '정보처리기사 필기 기출 CBT', site: 'comcbt.com', url: 'https://www.comcbt.com/xe/iz', note: '회차를 골라 풀고 바로 채점된다. 2026년까지의 5과목 100문항 기준 기출이라 2027 개편(4과목 80문항)과 과목 구성이 다르다. 개념이 같은 문제는 그대로 연습이 된다.' },
@@ -852,21 +889,83 @@ const CBT_LINKS = [
   { examId: 'sqld', title: 'SQLD', links: [
     { name: '데이터자격검정 · SQL 개발자 안내', site: 'dataq.or.kr', url: 'https://www.dataq.or.kr/www/sub/a_04.do', note: 'SQLD는 기출문제가 공식 공개되지 않는다. 이 프로그램의 모의고사(50문항 90분)로 실전 연습을 하고, 시험 범위와 일정은 이 공식 페이지에서 확인한다.' },
   ] },
+  { examId: 'gisan-w', title: '정보처리산업기사 필기', links: [
+    { name: '정보처리산업기사 필기 기출 CBT', site: 'comcbt.com', url: 'https://www.comcbt.com/xe/j3', note: '회차를 골라 풀고 바로 채점된다. 오래된 회차는 지금 출제기준과 과목이 다르니 최근 것부터 푼다. 연도가 아직 오지 않은 회차는 실제 기출이 아니라 사이트가 만든 모의 문제로 보이니, 지난 연도 회차부터 푼다.' },
+  ] },
+  { examId: 'prog-w', title: '프로그래밍기능사 필기', links: [
+    { name: '프로그래밍기능사 필기 기출 CBT', site: 'comcbt.com', url: 'https://www.comcbt.com/xe/j1', note: '2026년에 정보처리기능사에서 이름과 출제기준이 바뀐 시험이다. 옛 회차에는 지금 범위 밖 문제가 섞여 있으니 이 프로그램 개념에 없는 문제는 넘어가도 된다. 연도가 아직 오지 않은 회차는 실제 기출이 아니라 사이트가 만든 모의 문제로 보이니, 지난 연도 회차부터 푼다.' },
+  ] },
+  { examId: 'linux2-1', title: '리눅스마스터 2급 1차', links: [
+    { name: '리눅스마스터 2급 기출 CBT', site: 'comcbt.com', url: 'https://www.comcbt.com/xe/r2', note: '2차(80문항) 위주의 기출이다. 1차 범위의 문제도 들어 있어 개념을 끝낸 뒤 연습용으로 쓴다.' },
+    { name: 'KAIT 문제공개', site: 'ihd.or.kr', url: 'https://www.ihd.or.kr/guidequestion.do', note: '주관 기관이 시행 6개월 안의 기출문제를 공개하는 곳이다.' },
+  ] },
+  { examId: 'linux2-2', title: '리눅스마스터 2급 2차', links: [
+    { name: '리눅스마스터 2급 기출 CBT', site: 'comcbt.com', url: 'https://www.comcbt.com/xe/r2', note: '회차를 골라 풀고 바로 채점된다. 2021년부터의 회차는 응시자가 되살린 문제라 실제와 조금 다를 수 있다.' },
+    { name: 'KAIT 문제공개', site: 'ihd.or.kr', url: 'https://www.ihd.or.kr/guidequestion.do', note: '주관 기관이 시행 6개월 안의 기출문제를 공개하는 곳이다.' },
+  ] },
+  { examId: 'linux1-1', title: '리눅스마스터 1급 1차', links: [
+    { name: '리눅스마스터 1급 기출 CBT', site: 'comcbt.com', url: 'https://www.comcbt.com/xe/r1', note: '1차(100문항) 기출을 회차별로 푼다. 최근 회차에는 응시자가 되살린 문제가 섞여 있다.' },
+    { name: 'KAIT 문제공개', site: 'ihd.or.kr', url: 'https://www.ihd.or.kr/guidequestion.do', note: '주관 기관이 시행 6개월 안의 기출문제를 공개하는 곳이다. 2차 문제도 여기서 찾는다.' },
+  ] },
+  { examId: 'net2-w', title: '네트워크관리사 2급 필기', links: [
+    { name: '네트워크관리사 2급 필기 기출 CBT', site: 'comcbt.com', url: 'https://www.comcbt.com/xe/jf', note: '회차를 골라 풀고 바로 채점된다. 최근 회차까지 올라와 있다.' },
+    { name: '협회 자료실 · 기출문제', site: 'icqa.or.kr', url: 'https://www.icqa.or.kr/cn/board/dataroom', note: '주관 협회가 정기시험 기출문제 파일을 올리는 곳이다.' },
+  ] },
+  { examId: 'soc2-w', title: '사회조사분석사 2급 필기', links: [
+    { name: '사회조사분석사 2급 필기 기출 CBT', site: 'comcbt.com', url: 'https://www.comcbt.com/xe/s2', note: '회차를 골라 풀고 바로 채점된다. 지금 출제기준과 과목 구성이 다른 회차가 있으니 이 프로그램 개념에 없는 문제는 넘어가도 된다.' },
+  ] },
+  { examId: 'sec-w', title: '정보보안기사 필기', links: [
+    { name: '정보보안기사 필기 기출 CBT', site: 'comcbt.com', url: 'https://www.comcbt.com/xe/ccw', note: '회차를 골라 풀고 바로 채점된다. 법규 문제는 그 뒤에 법이 바뀌었을 수 있으니 이 프로그램 본문과 견주어 본다. 연도가 아직 오지 않은 회차는 실제 기출이 아니라 사이트가 만든 모의 문제로 보이니, 지난 연도 회차부터 푼다.' },
+  ] },
+  { examId: 'commgi-w', title: '정보통신기사 필기', links: [
+    { name: '정보통신기사 필기 기출 CBT', site: 'comcbt.com', url: 'https://www.comcbt.com/xe/cey', note: '회차를 골라 풀고 바로 채점된다. 지금 출제기준과 과목 구성이 다른 회차가 있다. 연도가 아직 오지 않은 회차는 실제 기출이 아니라 사이트가 만든 모의 문제로 보이니, 지난 연도 회차부터 푼다.' },
+  ] },
+  { examId: 'bigdata-w', title: '빅데이터분석기사 필기', links: [
+    { name: '빅데이터분석기사 필기 문제 CBT', site: 'comcbt.com', url: 'https://www.comcbt.com/xe/cic', note: '실제 기출문제는 공개되지 않는다. 여기 있는 문제는 사이트가 만든 모의 문제로 보이니 연습용으로만 쓴다.' },
+    { name: '데이터자격검정 · 시험 안내', site: 'dataq.or.kr', url: 'https://www.dataq.or.kr/www/sub/a_07.do', note: '시험 범위와 일정을 공식 페이지에서 확인한다.' },
+  ] },
+  { examId: 'adsp', title: 'ADsP', links: [
+    { name: '데이터자격검정 · 시험 안내', site: 'dataq.or.kr', url: 'https://www.dataq.or.kr/www/sub/a_06.do', note: '기출문제가 공식 공개되지 않는다. 이 프로그램의 모의고사로 실전 연습을 하고, 시험 범위와 일정은 이 공식 페이지에서 확인한다.' },
+  ] },
+  { examId: 'adp-w', title: 'ADP 필기', links: [
+    { name: '데이터자격검정 · 시험 안내', site: 'dataq.or.kr', url: 'https://www.dataq.or.kr/www/sub/a_05.do', note: '기출문제가 공식 공개되지 않는다. 이 프로그램의 모의고사로 실전 연습을 하고, 시험 범위와 일정은 이 공식 페이지에서 확인한다.' },
+  ] },
+  { examId: 'dasp', title: 'DAsP', links: [
+    { name: '데이터자격검정 · 시험 안내', site: 'dataq.or.kr', url: 'https://www.dataq.or.kr/www/sub/a_02.do', note: '기출문제가 공식 공개되지 않는다. 이 프로그램의 모의고사로 실전 연습을 하고, 시험 범위와 일정은 이 공식 페이지에서 확인한다.' },
+  ] },
+  { examId: 'dap', title: 'DAP', links: [
+    { name: '데이터자격검정 · 시험 안내', site: 'dataq.or.kr', url: 'https://www.dataq.or.kr/www/sub/a_01.do', note: '기출문제가 공식 공개되지 않는다. 이 프로그램의 모의고사로 실전 연습을 하고, 시험 범위와 일정은 이 공식 페이지에서 확인한다.' },
+  ] },
+  { examId: 'sqlp', title: 'SQLP', links: [
+    { name: '데이터자격검정 · 시험 안내', site: 'dataq.or.kr', url: 'https://www.dataq.or.kr/www/sub/a_03.do', note: '기출문제가 공식 공개되지 않는다. 이 프로그램의 모의고사로 실전 연습을 하고, 시험 범위와 일정은 이 공식 페이지에서 확인한다.' },
+  ] },
+  { examId: 'hist', title: '한국사능력검정시험 심화', links: [
+    { name: '한국사능력검정시험 기출문제', site: 'historyexam.go.kr', url: 'https://www.historyexam.go.kr/web/qbank/res', note: '국사편찬위원회가 지난 회차의 문제지와 정답표를 공개하는 곳이다. 80분을 재고 한 회분을 풀어 본다.' },
+  ] },
 ];
 const SIGNUP = [
-  { name: '큐넷 (정보처리기사 접수)', url: 'https://www.q-net.or.kr/' },
-  { name: 'KCA 국가기술자격검정 (정보통신기능사 접수)', url: 'https://www.cq.or.kr/' },
-  { name: '데이터자격검정 (SQLD 접수·일정)', url: 'https://www.dataq.or.kr/www/accept/schedule.do' },
+  { name: '큐넷 (정보처리기사·산업기사, 프로그래밍기능사, 사회조사분석사 접수)', url: 'https://www.q-net.or.kr/', for: ['gisa', 'gisan', 'prog', 'soc2'] },
+  { name: 'KCA 국가기술자격검정 (정보통신기능사·기사, 정보보안기사 접수)', url: 'https://www.cq.or.kr/', for: ['comm', 'commgi', 'sec'] },
+  { name: '데이터자격검정 (SQL·데이터아키텍처·데이터분석 접수·일정)', url: 'https://www.dataq.or.kr/www/accept/schedule.do', for: ['sqld', 'sqlp', 'dasp', 'dap', 'adsp', 'adp', 'bigdata'] },
+  { name: 'KAIT 자격검정 (리눅스마스터 접수)', url: 'https://www.ihd.or.kr/', for: ['linux1', 'linux2'] },
+  { name: '한국정보통신자격협회 (네트워크관리사 접수)', url: 'https://www.icqa.or.kr/cn/page/accept', for: ['net2'] },
+  { name: '한국사능력검정시험 (접수·일정)', url: 'https://www.historyexam.go.kr/', for: ['hist'] },
 ];
+// 점수 색을 정하는 합격선 (따로 없으면 60점)
+const PASS_AT = { sqlp: 75, dap: 75, 'adp-w': 70 };
+const passAt = (id) => PASS_AT[id] || 60;
 function vCbt() {
   const log = state.cbt.slice().reverse();
   const by = {};
+  const live = CBT_LINKS.filter((g) => EX[g.examId] && !isOff(g.examId)), links = live.length ? live : CBT_LINKS.filter((g) => EX[g.examId] && !EX[g.examId].opt);
+  const on = new Set(ST.exams.filter((e) => !isOff(e.id)).map((e) => e.id.replace(/-.*$/, '')));
+  const signup = SIGNUP.filter((l) => l.for.some((k) => on.has(k)));
   state.cbt.forEach((r) => (by[r.examId] = by[r.examId] || []).push(r.score));
   const card = (g) => {
     const ex = EX[g.examId], sc = by[g.examId] || [];
     const recent = sc.slice(-5), avg = recent.length ? Math.round(recent.reduce((a, b) => a + b, 0) / recent.length) : null;
     return `<section class="card"><h2>${ex ? examChip(ex) + ' ' : ''}${esc(g.title)}</h2>
-      ${sc.length ? `<p class="dim">기출 ${sc.length}회분 기록 · 최근 ${recent.length}회 평균 <b class="${avg >= 60 ? 'good' : 'bad'}">${avg}점</b></p>` : ''}
+      ${sc.length ? `<p class="dim">기출 ${sc.length}회분 기록 · 최근 ${recent.length}회 평균 <b class="${avg >= passAt(g.examId) ? 'good' : 'bad'}">${avg}점</b></p>` : ''}
       <div class="links">${g.links.map((l) => `<a class="lk" href="${esc(l.url)}" target="_blank" rel="noopener"><span class="lk-t">${esc(l.name)} <span class="lk-go">열기 ↗</span></span><span class="lk-s">${esc(l.site)}</span><span class="lk-n">${esc(l.note)}</span></a>`).join('')}</div></section>`;
   };
   view.innerHTML = `<header class="top"><div><h1>CBT 기출</h1><div class="dim">실제 기출은 외부 CBT 사이트에서 풀고, 점수와 틀린 문제를 여기에 남깁니다. 링크는 새 창으로 열립니다.</div></div></header>
@@ -874,15 +973,15 @@ function vCbt() {
       <li>이 프로그램에서 해당 과목 개념을 한 번 끝낸 뒤 기출을 푼다. (개념 없이 기출부터 풀면 답만 외우게 된다)</li>
       <li>CBT 사이트에서 한 회분을 시간을 재고 풀고, 아래에 <b>점수를 기록</b>한다.</li>
       <li>틀린 문제는 <a href="#wrong">오답노트</a>의 '직접 추가한 오답'에 적는다.</li>
-      <li>최근 5회 평균이 안정적으로 60점을 넘으면 합격권이다. 목표는 70점 이상.</li></ol></section>
-    ${CBT_LINKS.map(card).join('')}
+      <li>최근 5회 평균이 안정적으로 합격 점수(대부분 60점)를 넘으면 합격권이다. 목표는 그보다 10점 위.</li></ol></section>
+    ${links.map(card).join('')}
     <section class="card"><h2>기출 점수 기록</h2>
-      <div class="form"><label>시험<select id="cb-ex">${CBT_LINKS.filter((g) => g.examId !== 'comm-p').map((g) => `<option value="${g.examId}">${esc(g.title)}</option>`).join('')}</select></label>
+      <div class="form"><label>시험<select id="cb-ex">${links.filter((g) => g.examId !== 'comm-p').map((g) => `<option value="${g.examId}">${esc(g.title)}</option>`).join('')}</select></label>
         <label>회차<input type="text" id="cb-round" placeholder="예: 2022년 1회"></label>
         <label>점수 (100점 만점)<input type="text" id="cb-score" inputmode="numeric" placeholder="예: 72" style="width:110px"></label>
         <button class="btn primary" data-act="cbt-add">기록</button></div>
-      ${log.length ? `<div class="tw" style="margin-top:14px"><table><thead><tr><th>날짜</th><th>시험</th><th>회차</th><th>점수</th><th></th></tr></thead><tbody>${log.map((r) => `<tr><td>${kdate(r.d)}</td><td>${esc(EX[r.examId]?.short || r.examId)}</td><td>${esc(r.round)}</td><td><b class="${r.score >= 60 ? 'good' : 'bad'}">${r.score}점</b></td><td><button class="link" data-act="cbt-del" data-id="${r.id}">삭제</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="dim" style="margin-top:12px">아직 기록이 없습니다.</p>'}</section>
-    <section class="card"><h2>원서 접수·일정</h2><div class="links">${SIGNUP.map((l) => `<a class="lk small" href="${esc(l.url)}" target="_blank" rel="noopener"><span class="lk-t">${esc(l.name)} <span class="lk-go">열기 ↗</span></span></a>`).join('')}</div></section>`;
+      ${log.length ? `<div class="tw" style="margin-top:14px"><table><thead><tr><th>날짜</th><th>시험</th><th>회차</th><th>점수</th><th></th></tr></thead><tbody>${log.map((r) => `<tr><td>${kdate(r.d)}</td><td>${esc(EX[r.examId]?.short || r.examId)}</td><td>${esc(r.round)}</td><td><b class="${r.score >= passAt(r.examId) ? 'good' : 'bad'}">${r.score}점</b></td><td><button class="link" data-act="cbt-del" data-id="${r.id}">삭제</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="dim" style="margin-top:12px">아직 기록이 없습니다.</p>'}</section>
+    <section class="card"><h2>원서 접수·일정</h2><div class="links">${(signup.length ? signup : SIGNUP).map((l) => `<a class="lk small" href="${esc(l.url)}" target="_blank" rel="noopener"><span class="lk-t">${esc(l.name)} <span class="lk-go">열기 ↗</span></span></a>`).join('')}</div></section>`;
 }
 
 /* ───────── 화면: 설정 ───────── */
@@ -971,7 +1070,7 @@ const acts = {
   },
 };
 // 학습 보조 기능 (plus.js)
-const CTX = { get state() { return state; }, $, view, esc, inl, stemHtml, md, EX, CON, QS, ST, ss, save, render, toast, today, addDays, diff, kdate, pct, shuffle, plan, examDate, examChip, examTabs, conceptStat, defaultExam, matchBlank, startQuiz, empty, LIVE, examStart, dday };
+const CTX = { get state() { return state; }, $, view, esc, inl, stemHtml, md, EX, CON, QS, ST, ss, save, render, toast, today, addDays, diff, kdate, pct, shuffle, plan, examDate, examChip, examTabs, conceptStat, defaultExam, matchBlank, startQuiz, empty, LIVE, examStart, dday, isOff, loadedN: () => indexFile.n || 0 };
 const PLUS = window.BB_PLUS ? window.BB_PLUS(CTX) : null;
 const EXAMS = window.BB_EXAMS ? window.BB_EXAMS(CTX) : null; // 시험 고르기 (exams.js)
 if (PLUS) Object.assign(acts, PLUS.acts);
@@ -1013,7 +1112,20 @@ function nav() {
   $('#menu').innerHTML = MENU.map(([k, t]) => `<a href="#${k}" class="${(map[cur] || cur) === k ? 'on' : ''}">${t}${k === 'today' && due ? `<span class="badge">${due}</span>` : ''}${k === 'wrong' && weak ? `<span class="badge soft">${weak}</span>` : ''}</a>`).join('');
   $('#nav-foot').innerHTML = LIVE().map((ex) => `<div class="nf"><span>${esc(ex.short)}</span><b style="color:${ex.color}">${dday(examDate(ex))}</b></div>`).join('') + `<div class="nf-save sync-line ${syncBad() ? 'bad' : ''}">${esc(syncText())}</div>`;
 }
+// 지금 화면에 필요한 시험: 켠 시험 + 주소로 연 시험 + 풀던 문제의 시험
+function needed() {
+  const [r, arg] = route(), ids = LIVE().map((ex) => ex.id);
+  if (arg && EX[arg]) ids.push(arg);
+  if (r === 'concept' && CON[decodeURIComponent(arg || '')]) ids.push(CON[decodeURIComponent(arg)].examId);
+  if (r === 'quiz' || r === 'result') { let s = r === 'quiz' ? session : result; if (!s) try { s = JSON.parse(ss.get(r === 'quiz' ? SS : SR)); } catch (e) { /* 무시 */ } for (const q of s?.qids || (s?.items || []).map((i) => i.qid)) if (CON[cidOf(q)]) ids.push(CON[cidOf(q)].examId); }
+  return ids.filter((id) => Date.now() - (EX[id]?.failAt || 0) > 10000);
+}
 function render() {
+  const need = needed();
+  if (notLoaded(need).length) {
+    if (!render.busy) { render.busy = true; view.innerHTML = '<div class="empty">불러오는 중...</div>'; ensure(need).then(() => { render.busy = false; if (LIVE().some((ex) => ex.failAt)) toast('일부 내용을 불러오지 못했습니다. 인터넷 연결을 확인하세요.'); render(); }); }
+    return;
+  }
   clearInterval(timer); view.oninput = null; view.onchange = null;
   const [r, arg] = route();
   document.body.classList.toggle('solo', r === 'start');
@@ -1045,16 +1157,6 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('beforeunload', (e) => { if (location.hash === '#quiz' && session && Object.keys(session.ans).length) e.preventDefault(); });
 
 /* ───────── 시작 ───────── */
-function loadScripts(files, done) {
-  let i = 0;
-  const next = () => {
-    if (i >= files.length) return done();
-    const s = document.createElement('script');
-    s.src = 'content/' + files[i++]; s.onload = next; s.onerror = next;
-    document.head.appendChild(s);
-  };
-  next();
-}
 document.body.insertAdjacentHTML('afterbegin', FIG_DEFS);
 applyTheme();
 $('#theme-btn') && $('#theme-btn').addEventListener('click', () => { setTheme(isDark() ? 'light' : 'dark'); if (route()[0] === 'prefs') render(); });
@@ -1069,10 +1171,10 @@ if ('serviceWorker' in navigator && !inArtifact() && (location.protocol === 'htt
   navigator.serviceWorker.register('sw.js').catch(() => { /* 설치형 기능 없이도 동작 */ });
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { /* 무시 */ } // 저장 공간이 부족해도 기록을 지우지 않게 요청
 }
-loadScripts(window.BB_FILES || [], async () => {
+(async () => {
   buildIndex();
   await loadState();
   if (!state.settings.firstUse) { state.settings.firstUse = today(); save(); }
   render();
-});
+})();
 })();
